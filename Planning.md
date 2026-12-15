@@ -32,7 +32,7 @@ Before working on the PCB, use breadboards and breakout boards for the component
 
 ### Phase 2
 
-- do init of audio codec chip
+- do init of audio codec chip (AK4619VN)
 - parrot audio from inputs to outputs
   - just to show the full audio flow works and the ESP32-S3 is powerful enough to deal with the full 4x4 audio
 - maybe also implement adjusting input/output gain
@@ -114,3 +114,9 @@ TODO:
     - repeat mode (COS,CTCSS,COS+CTCSS,COS/CTCSS)
     - port mapping
     - IP address or AP SSID
+  - buttons to allow physical control of basics?
+    - port mapping
+    - per-port input gain
+    - per-port output volume control
+    - TX inhibit
+    - on-demand ID (CW or voice)
