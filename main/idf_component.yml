@@ -1,0 +1,5 @@
+## Managed components resolved by the ESP-IDF component manager.
+## Commit the generated dependencies.lock next to this file.
+dependencies:
+  idf: ">=6.1.1"
+  espressif/esp-dsp: "1.8.2"

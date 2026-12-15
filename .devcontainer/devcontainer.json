@@ -1,0 +1,20 @@
+{
+  "name": "OHR100 ESP-IDF",
+  "image": "espressif/idf:v6.1.1",
+  "runArgs": [
+    "--privileged"
+    // To pass a serial port through, uncomment and edit:
+    // , "--device=/dev/ttyACM0"
+  ],
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "espressif.esp-idf-extension",
+        "ms-vscode.cpptools",
+        "ms-vscode.cmake-tools",
+        "xaver.clang-format",
+        "editorconfig.editorconfig"
+      ]
+    }
+  }
+}

@@ -1,0 +1,33 @@
+name: build
+on: [push, pull_request]
+jobs:
+  host-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S host_tests -B host_tests/build -G Ninja
+      - run: cmake --build host_tests/build
+      - run: ctest --test-dir host_tests/build --output-on-failure
+  clang-tidy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y clang-tidy ninja-build
+      - run: cmake -S host_tests -B host_tests/build -G Ninja
+      - run: clang-tidy -p host_tests/build components/repeater_core/repeater_core.c host_tests/test_timer.c
+  firmware:
+    runs-on: ubuntu-latest
+    env:
+      IDF_IMAGE: espressif/idf:v6.1.1
+    steps:
+      - uses: actions/checkout@v4
+      # Key on the pinned IDF image and the dependency manifest/lock, so a version
+      # bump or dependency change invalidates the cache.
+      - uses: actions/cache@v4
+        with:
+          path: managed_components
+          key: managed-${{ env.IDF_IMAGE }}-${{ hashFiles('main/idf_component.yml', 'dependencies.lock') }}
+      - name: Build firmware
+        run: |
+          docker run --rm -v "$PWD:/project" -w /project "$IDF_IMAGE" \
+            bash -c "idf.py set-target esp32s3 && idf.py build"

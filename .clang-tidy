@@ -1,0 +1,12 @@
+# Run against the host build (see docs/development.md). ESP-IDF's GCC-specific flags
+# make running it against the firmware build non-trivial, so it is host-only for now.
+Checks: >
+  clang-diagnostic-*,
+  clang-analyzer-*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  performance-*,
+  readability-braces-around-statements,
+  readability-misleading-indentation
+WarningsAsErrors: "*"
+HeaderFilterRegex: 'components/repeater_core/.*'

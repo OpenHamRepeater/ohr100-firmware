@@ -1,0 +1,9 @@
+build/
+sdkconfig
+sdkconfig.old
+managed_components/
+.cache/
+host_tests/build/
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json

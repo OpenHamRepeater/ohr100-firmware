@@ -1,0 +1,19 @@
+# Target module: ESP32-S3-WROOM-1 N16R8 (16 MB flash, 8 MB octal PSRAM)
+CONFIG_IDF_TARGET="esp32s3"
+
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+
+# 1 ms tick for audio timing
+CONFIG_FREERTOS_HZ=1000
+
+# A hung task must reset the chip (PTT is released on reset; see requirements F-40/F-41)
+CONFIG_ESP_TASK_WDT_INIT=y
+CONFIG_ESP_TASK_WDT_PANIC=y
+
+# Leave rollback off until the firmware calls esp_ota_mark_app_valid_cancel_rollback()
+# CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE is not set

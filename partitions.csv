@@ -1,0 +1,7 @@
+# Name,   Type, SubType, Offset, Size
+# Two OTA slots for A/B updates. Sized for a 16 MB flash module (ESP32-S3-WROOM-1 N16R8).
+nvs,      data, nvs,     ,       0x6000
+otadata,  data, ota,     ,       0x2000
+phy_init, data, phy,     ,       0x1000
+ota_0,    app,  ota_0,   ,       3M
+ota_1,    app,  ota_1,   ,       3M
