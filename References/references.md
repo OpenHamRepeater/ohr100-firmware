@@ -11,3 +11,4 @@
 ## Tools and libraries
 
 - speech synthesis: https://www.instructables.com/Building-an-Offline-Text-to-Speech-System-With-ESP/
+- example of an ESP-IDF github repo: https://github.com/yunsmall/usbipdcpp_esp32
