@@ -14,7 +14,9 @@
 			"extensions": [
 				"mhutchie.git-graph",
 				"espressif.esp-idf-extension",
-				"ms-vscode.cpptools-extension-pack"
+				"ms-vscode.cpptools-extension-pack",
+				"streetsidesoftware.code-spell-checker",
+				"ms-vscode.hexeditor"
 			]
 		}
 	},
