@@ -63,7 +63,7 @@ static void print_psram_info(void)
 #else
 
     printf("\n--- PSRAM Information ---\n");
-    printf("PSRAM: DISABLED in sdkconfig (CONFIG_SPIRAM)\n");
+    printf("PSRAM: DISABLED in sdkconfig (CONFIG_SPIRAM not set)\n");
 
 #endif
 

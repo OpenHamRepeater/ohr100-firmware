@@ -12,6 +12,7 @@
   },
   "idf.qemuExtraArgs": [
     // "--qemu-extra-args=\"-m 16M -global driver=ssi_psram,property=is_octal,value=true\"",
-    "--qemu-extra-args=\"-m 16M\"",
+    // use 8M PSRAM (overrides the default 32M)
+    "--qemu-extra-args=\"-m 8M\"",
   ],
 }
