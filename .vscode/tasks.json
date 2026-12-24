@@ -1,0 +1,12 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Build and create full flash bin",
+      "type": "shell",
+      // automatically runs a build and creates the output file in ./build/
+      "command": "idf.py merge-bin -o ohr100_full.bin",
+      "problemMatcher": []
+    }
+  ]
+}

@@ -15,4 +15,6 @@
     // use 8M PSRAM (overrides the default 32M)
     "--qemu-extra-args=\"-m 8M\"",
   ],
+  "idf.port": "/dev/ttyACM0",
+  "idf.flashType": "UART",
 }

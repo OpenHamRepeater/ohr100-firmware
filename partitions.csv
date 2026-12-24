@@ -1,5 +1,6 @@
 # ESP-IDF Partition Table
 # using the first 8MB of the 16MB flash
+# useful tool: https://thelastoutpostworkshop.github.io/ESP32PartitionBuilder/
 # Name, Type, SubType, Offset, Size, Flags
 nvs,data,nvs,0x9000,24K,
 otadata,data,ota,0xf000,8K,

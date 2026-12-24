@@ -8,6 +8,9 @@
 			"IDF_VERSION": "v6.1.1"
 		}
 	},
+	"runArgs": [
+		"--device=/dev/ttyACM0:/dev/ttyACM0:rw"
+	],
 	"customizations": {
 		"vscode": {
 			"extensions": [
