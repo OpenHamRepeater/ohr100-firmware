@@ -1,4 +1,15 @@
-idf_component_register(SRCS "ohr100.c"
-                       PRIV_REQUIRES spi_flash
-                       REQUIRES esp_psram
-                       INCLUDE_DIRS "")
+idf_component_register(
+    SRCS
+        "ohr100.c"
+        "web_ap.c"
+    PRIV_REQUIRES
+        esp_event
+        esp_http_server
+        esp_netif
+        esp_psram
+        esp_wifi
+        nvs_flash
+        spi_flash
+    INCLUDE_DIRS
+        ""
+)
