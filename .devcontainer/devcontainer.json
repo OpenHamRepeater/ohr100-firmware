@@ -21,6 +21,9 @@
 	},
 	// More info: https://aka.ms/dev-containers-non-root.
 	"remoteUser": "vscode",
+	"containerEnv": {
+		"EDITOR": "code --wait"
+	}
 	// "updateRemoteUserUID": true
 	// Features to add to the dev container. More info: https://containers.dev/features.
 	// "features": {},
