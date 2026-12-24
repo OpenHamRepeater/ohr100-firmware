@@ -8,6 +8,7 @@ idf_component_register(
         esp_netif
         esp_psram
         esp_wifi
+        espcoredump
         nvs_flash
         spi_flash
     INCLUDE_DIRS

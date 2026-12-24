@@ -3,9 +3,10 @@
 #
 # SDKCONFIG_DEFAULTS defaults to "sdkconfig.defaults", so this file is used automatically
 #
-# default:
+
+# Basics
 CONFIG_IDF_TARGET="esp32s3"
-CONFIG_APP_REPRODUCIBLE_BUILD=y
+#CONFIG_APP_REPRODUCIBLE_BUILD=y # enabling forces a full rebuild each time, only enable for prod builds
 
 # Bootloader
 CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
@@ -34,4 +35,11 @@ CONFIG_SPIRAM_USE_MALLOC=y
 #CONFIG_FREERTOS_PLACE_TASK_STACKS_IN_EXT_RAM
 
 ## Enable PSRAM memory test during initialization
-#CONFIG_SPIRAM_MEMTEST=y
+CONFIG_SPIRAM_MEMTEST=y
+
+# Use the coredump flash partition
+CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH=y
+CONFIG_ESP_COREDUMP_DATA_FORMAT_ELF=y
+CONFIG_ESP_COREDUMP_CHECKSUM_CRC32=y
+# check and report existing coredumps on boot
+CONFIG_ESP_COREDUMP_CHECK_BOOT=y
