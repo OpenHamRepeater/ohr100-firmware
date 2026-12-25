@@ -12,7 +12,10 @@
 #include "driver/gpio.h"
 #include "nvs_flash.h"
 #include "config_store.hpp"
+#include "sd_card.hpp"
+#include "sd_log.hpp"
 #include "serial_config.hpp"
+#include "storage_settings.hpp"
 #include "web_server.hpp"
 #include "wifi_ap.hpp"
 
@@ -77,6 +80,11 @@ extern "C" void app_main(void)
     }
     ESP_ERROR_CHECK(nvs_err);
     ESP_ERROR_CHECK(cfg::store().init());
+
+    ESP_ERROR_CHECK(sd::init());
+    ESP_ERROR_CHECK(sd::log_start());
+    ESP_ERROR_CHECK(storage::start());
+    sd::log("Boot, reset reason %d", (int)esp_reset_reason());
 
     /* Each feature registers its own settings as it starts. */
     ESP_ERROR_CHECK(wifi::start_ap());

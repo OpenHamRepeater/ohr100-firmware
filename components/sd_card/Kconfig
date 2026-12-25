@@ -1,0 +1,43 @@
+menu "SD card"
+    choice SD_BUS
+        prompt "Bus"
+        default SD_BUS_SDMMC_1BIT
+
+        config SD_BUS_SDMMC_1BIT
+            bool "SDMMC, 1 data line (CLK, CMD, D0)"
+        config SD_BUS_SDMMC_4BIT
+            bool "SDMMC, 4 data lines"
+        config SD_BUS_SPI
+            bool "SPI (for breakout boards that only offer SPI)"
+    endchoice
+
+    config SD_PIN_CLK
+        int "CLK / SPI SCK GPIO"
+        default 12
+    config SD_PIN_CMD
+        int "CMD / SPI MOSI GPIO"
+        default 11
+    config SD_PIN_D0
+        int "D0 / SPI MISO GPIO"
+        default 13
+    config SD_PIN_D1
+        int "D1 GPIO"
+        depends on SD_BUS_SDMMC_4BIT
+        default 14
+    config SD_PIN_D2
+        int "D2 GPIO"
+        depends on SD_BUS_SDMMC_4BIT
+        default 9
+    config SD_PIN_D3
+        int "D3 / SPI CS GPIO"
+        depends on SD_BUS_SDMMC_4BIT || SD_BUS_SPI
+        default 10
+    config SD_PIN_CD
+        int "Card detect GPIO, low when inserted (-1 if not wired)"
+        default -1
+    config SD_FREQ_KHZ
+        int "Bus clock (kHz)"
+        default 20000
+        help
+            Lower this if long breadboard wires cause errors.
+endmenu

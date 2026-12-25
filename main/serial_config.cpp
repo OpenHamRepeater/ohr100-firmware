@@ -10,6 +10,7 @@
 #include "driver/uart_vfs.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "sd_console.hpp"
 #include "sdkconfig.h"
 
 namespace serial {
@@ -146,11 +147,13 @@ void run_command(std::string_view line)
         printf("%s\n", json ? json->c_str() : "ERR unknown module or out of memory");
     } else if (command == "import") {
         import_json();
+    } else if (command == "sd") {
+        sd_console::run(rest.value_or(""));
     } else if ((command == "get" || command == "set" || command == "reset") && rest) {
         id_command(command, rest);
     } else if (!command.empty()) {
         printf("Commands: get <id> | set <id> <value> | reset <id> |\n"
-               "  export [module] | export-secrets [module] | import\n");
+               "  export [module] | export-secrets [module] | import | sd\n");
     }
 }
 

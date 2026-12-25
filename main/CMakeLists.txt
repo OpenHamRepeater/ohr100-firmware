@@ -1,7 +1,9 @@
 idf_component_register(
     SRCS
         "ohr100.cpp"
+        "sd_console.cpp"
         "serial_config.cpp"
+        "storage_settings.cpp"
         "web_server.cpp"
         "wifi_ap.cpp"
         "wifi_settings.cpp"
@@ -13,9 +15,11 @@ idf_component_register(
         esp_http_server
         esp_netif
         esp_psram
+        esp_timer
         esp_wifi
         espcoredump
         nvs_flash
+        sd_card
         spi_flash
     INCLUDE_DIRS
         ""
