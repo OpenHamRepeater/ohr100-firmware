@@ -9,7 +9,7 @@
   - COS/COR
   - PL/CTCSS detect
   - PL/CTCSS encode
-- Serial Console: A serial connection to the controller
+- Serial Console: A serial connection to the controller, via a UART/RS-232 or via a TCP/telnet socket
 - Interface: A port or the serial interface; an access method which supports running commands via DTMF or text
 
 ## Auth

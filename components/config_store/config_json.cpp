@@ -26,10 +26,11 @@ bool add_value(cJSON *object, const char *key, const Value &value)
         return cJSON_AddBoolToObject(object, key, *b);
     }
     else if (const int32_t *i = std::get_if<int32_t>(&value)) {
-        return cJSON_AddNumberToObject(object, key, i);
+        return cJSON_AddNumberToObject(object, key, *i);
     }
     else {
-        // TODO print error and return a failure
+        // TODO print error
+        return false;    /* no value to add */
     }
 }
 
@@ -91,7 +92,7 @@ Result<std::string> Store::export_json(std::optional<std::string_view> only,
         ok = object != nullptr;
         for (const Item &item : module.items) {
             if (ok && (include_secrets || !(item.flags & fSecret))) {
-                ok = add_value(object, item.key, current(item));
+                ok = add_value(object, item.key, current({&module, &item}));
             }
         }
     }
@@ -137,7 +138,7 @@ Result<> Store::import_json(const std::string &json)
             if (!value) {
                 return fail(name + " has the wrong type");
             }
-            changes.push_back({item->id, std::move(*value)});
+            changes.push_back({name, std::move(*value)});
         }
     }
     return apply(changes);

@@ -1,17 +1,15 @@
 /*
- * Only values that have been written are stored. They live together in one NVS
- * blob, so a multi-value write or a full import is all-or-nothing.
- *
- * Blob: [format:1] then records of [id:2][type:1][length:1][data:length]
- * Records are keyed by ID, so keys and modules can be renamed freely, and
- * records nobody has registered (e.g. after a downgrade) are preserved.
+ * Every setting is a separate NVS entry: namespace = module name, key = item
+ * key, using the native string, i32 and u8 (bool) types. Only values that have
+ * been written are stored, so new defaults reach untouched settings.
  */
 #include "config_store.hpp"
 
 #include <algorithm>
 #include <cerrno>
+#include <cinttypes>
+#include <cstdio>
 #include <cstdlib>
-#include <cstring>
 
 #include "esp_log.h"
 #include "nvs.h"
@@ -20,18 +18,29 @@ namespace cfg {
 namespace {
 
 constexpr const char *kTag = "config";
-constexpr const char *kNamespace = "config";
-constexpr const char *kKey = "data";
-constexpr uint8_t kBlobFormat = 1;
-constexpr size_t kBlobMax = 4096;    /* the NVS partition must hold two copies */
-constexpr size_t kRecordHeader = 4;
 
-using Blob = std::vector<uint8_t>;
+/* The namespace or key to use in NVS: the name itself if it fits, else the
+ * first 15 hex digits of its 64-bit FNV-1a hash. Changing this would orphan
+ * saved values, and std::hash is not guaranteed to be stable. */
+std::string nvs_name(std::string_view name)
+{
+    if (name.size() <= kMaxNvsNameLength) {
+        return std::string(name);
+    }
+    uint64_t hash = 0xcbf29ce484222325ULL;
+    for (const unsigned char c : name) {
+        hash = (hash ^ c) * 0x100000001b3ULL;
+    }
+    char hex[17];
+    std::snprintf(hex, sizeof(hex), "%016" PRIx64, hash);
+    return std::string(hex, kMaxNvsNameLength);
+}
 
 /* Closes an NVS handle when it goes out of scope. */
 class Nvs {
 public:
-    explicit Nvs(nvs_open_mode_t mode) : error_(nvs_open(kNamespace, mode, &handle_)) {}
+    Nvs(const char *name_space, nvs_open_mode_t mode)
+        : error_(nvs_open(name_space, mode, &handle_)) {}
     ~Nvs()
     {
         if (error_ == ESP_OK) {
@@ -48,31 +57,6 @@ private:
     nvs_handle_t handle_ = 0;
     esp_err_t error_;
 };
-
-bool blob_is_valid(const Blob &blob)
-{
-    if (blob.empty() || blob[0] != kBlobFormat) {
-        return false;
-    }
-    size_t pos = 1;
-    while (pos + kRecordHeader <= blob.size()) {
-        pos += kRecordHeader + blob[pos + 3];
-    }
-    return pos == blob.size();
-}
-
-/* Position of the record for id, or blob.size() if there is none. */
-size_t find_record(const Blob &blob, CfgId id)
-{
-    size_t pos = 1;
-    while (pos < blob.size()) {
-        if ((blob[pos] | (blob[pos + 1] << 8)) == id) {
-            return pos;
-        }
-        pos += kRecordHeader + blob[pos + 3];
-    }
-    return blob.size();
-}
 
 /* Returns nullptr if the value suits the item, else what is wrong. */
 const char *check_value(const Item &item, const Value &value)
@@ -108,56 +92,87 @@ Value default_value(const Item &item)
     return {};
 }
 
-/* Replace or remove one record in a working copy of the blob. */
-bool edit_blob(Blob &blob, const Item &item, const Value &value)
+/* The saved value, if there is one and it suits this firmware. */
+std::optional<Value> read_stored(const char *name_space, const Item &item)
 {
-    const size_t pos = find_record(blob, item.id);
-    if (pos < blob.size()) {
-        const auto first = blob.begin() + pos;
-        blob.erase(first, first + kRecordHeader + blob[pos + 3]);
+    const std::string key = nvs_name(item.key);
+    const Nvs nvs(nvs_name(name_space).c_str(), NVS_READONLY);
+    esp_err_t err = nvs.error();
+    Value value;
+    if (err == ESP_OK) {
+        switch (item.type) {
+        case Type::Bool: {
+            uint8_t number = 0;
+            err = nvs_get_u8(nvs.handle(), key.c_str(), &number);
+            if (err == ESP_OK && number <= 1) {
+                value = number == 1;
+            }
+            break;
+        }
+        case Type::Int: {
+            int32_t number = 0;
+            err = nvs_get_i32(nvs.handle(), key.c_str(), &number);
+            if (err == ESP_OK) {
+                value = number;
+            }
+            break;
+        }
+        case Type::Str: {
+            // TODO call nvs_get_str() to get the string's length instead of allocating the max size
+            char text[kMaxStringLength + 1];
+            size_t size = sizeof(text);
+            err = nvs_get_str(nvs.handle(), key.c_str(), text, &size);
+            if (err == ESP_OK) {
+                value = std::string(text);
+            }
+            break;
+        }
+        }
     }
-    if (std::holds_alternative<std::monostate>(value)) {
-        return true;
+    if (err != ESP_OK && err != ESP_ERR_NVS_NOT_FOUND) {
+        ESP_LOGW(kTag, "Cannot read %s.%s: %s", name_space, item.key, esp_err_to_name(err));
     }
-    int32_t number = 0;
-    const void *data = &number;
-    size_t size = sizeof(number);
-    if (const std::string *s = std::get_if<std::string>(&value)) {
-        data = s->data();
-        size = s->size();
-    } else if (const bool *b = std::get_if<bool>(&value)) {
-        number = *b;
-    } else {
-        number = std::get<int32_t>(value);
+    if (err != ESP_OK || check_value(item, value) != nullptr) {
+        return std::nullopt;
     }
-    if (blob.size() + kRecordHeader + size > kBlobMax) {
-        return false;
-    }
-    const auto *bytes = static_cast<const uint8_t *>(data);
-    blob.insert(blob.end(), {static_cast<uint8_t>(item.id & 0xff),
-                             static_cast<uint8_t>(item.id >> 8),
-                             static_cast<uint8_t>(item.type),
-                             static_cast<uint8_t>(size)});
-    blob.insert(blob.end(), bytes, bytes + size);
-    return true;
+    return value;
 }
 
-esp_err_t write_blob(const Blob &blob)
+/* Save one value, or erase the entry if it is std::monostate. */
+esp_err_t write_stored(const char *name_space, const Item &item, const Value &value)
 {
-    Nvs nvs(NVS_READWRITE);
+    const std::string key = nvs_name(item.key);
+    const Nvs nvs(nvs_name(name_space).c_str(), NVS_READWRITE);
     esp_err_t err = nvs.error();
-    if (err == ESP_OK) {
-        err = nvs_set_blob(nvs.handle(), kKey, blob.data(), blob.size());
+    if (err != ESP_OK) {
+        return err;
     }
-    if (err == ESP_OK) {
-        err = nvs_commit(nvs.handle());
+    if (std::holds_alternative<std::monostate>(value)) {
+        err = nvs_erase_key(nvs.handle(), key.c_str());
+        if (err == ESP_ERR_NVS_NOT_FOUND) {
+            return ESP_OK;
+        }
+    } else {
+        if (const std::string *text = std::get_if<std::string>(&value)) {
+            err = nvs_set_str(nvs.handle(), key.c_str(), text->c_str());
+        } else if (const bool *flag = std::get_if<bool>(&value)) {
+            err = nvs_set_u8(nvs.handle(), key.c_str(), *flag);
+        } else {
+            err = nvs_set_i32(nvs.handle(), key.c_str(), std::get<int32_t>(value));
+        }
     }
-    return err;
+    return err == ESP_OK ? nvs_commit(nvs.handle()) : err;
 }
 
 std::unexpected<Error> fail(esp_err_t code, std::string message)
 {
     return std::unexpected(Error{code, std::move(message)});
+}
+
+// error failure helper to standardize error messages
+std::unexpected<Error> unknown(std::string_view name)
+{
+    return fail(ESP_ERR_NOT_FOUND, "Unknown config name " + std::string(name));
 }
 
 }  // namespace
@@ -168,48 +183,6 @@ Store &store()
     return instance;
 }
 
-esp_err_t Store::init()
-{
-    Blob saved(kBlobMax);
-    size_t len = saved.size();
-    Nvs nvs(NVS_READONLY);
-    esp_err_t err = nvs.error();
-    if (err == ESP_OK) {
-        err = nvs_get_blob(nvs.handle(), kKey, saved.data(), &len);
-    }
-    if (err == ESP_OK) {
-        saved.resize(len);
-        if (!blob_is_valid(saved)) {
-            err = ESP_ERR_INVALID_STATE;
-        }
-    }
-
-    if (err == ESP_OK) {
-        blob_.assign(saved.begin(), saved.end());
-    } else {
-        blob_.assign(1, kBlobFormat);
-        if (err != ESP_ERR_NVS_NOT_FOUND) {
-            /* Run on defaults, but do not overwrite what might be recoverable. */
-            ESP_LOGE(kTag, "Cannot read saved config (%s); using defaults, read-only",
-                     esp_err_to_name(err));
-            read_only_ = true;
-        }
-    }
-    return ESP_OK;
-}
-
-const Item *Store::find_item(CfgId id) const
-{
-    for (const Module &module : modules_) {
-        for (const Item &item : module.items) {
-            if (item.id == id) {
-                return &item;
-            }
-        }
-    }
-    return nullptr;
-}
-
 const Module *Store::find_module(std::string_view name) const
 {
     const auto it = std::ranges::find(modules_, name, [](const Module &m) {
@@ -218,131 +191,149 @@ const Module *Store::find_module(std::string_view name) const
     return it == modules_.end() ? nullptr : &*it;
 }
 
+std::optional<Store::Entry> Store::find(std::string_view name) const
+{
+    /* Split at the first dot: keys may contain dots, module names may not. */
+    const size_t dot = name.find('.');
+    if (dot == std::string_view::npos) {
+        return std::nullopt;
+    }
+    const Module *module = find_module(name.substr(0, dot));
+    if (!module) {
+        return std::nullopt;
+    }
+    const std::string_view key = name.substr(dot + 1);
+    for (const Item &item : module->items) {
+        if (key == item.key) {
+            return Entry{module, &item};
+        }
+    }
+    return std::nullopt;
+}
+
+std::optional<std::string> Store::name_of(CfgId dtmf_id) const
+{
+    if (dtmf_id != 0) {
+        for (const Module &module : modules_) {
+            for (const Item &item : module.items) {
+                if (item.dtmf_id == dtmf_id) {
+                    return std::string(module.name) + "." + item.key;
+                }
+            }
+        }
+    }
+    return std::nullopt;
+}
+
 esp_err_t Store::add(Module module)
 {
-    if (std::string_view(module.name) == "format") {
+    const std::string_view name = module.name;
+    if (name.empty() || name == "format" || name.find('.') != std::string_view::npos) {
+        ESP_LOGE(kTag, "Bad module name \"%s\"", module.name);
         return ESP_ERR_INVALID_ARG;
     }
-    if (find_module(module.name)) {
-        ESP_LOGE(kTag, "Module \"%s\" added twice", module.name);
-        return ESP_ERR_INVALID_ARG;
+    /* Compare NVS names, which catches repeats and hash collisions. */
+    const std::string name_space = nvs_name(name);
+    for (const Module &other : modules_) {
+        if (nvs_name(other.name) == name_space) {
+            ESP_LOGE(kTag, "Modules \"%s\" and \"%s\" clash", module.name, other.name);
+            return ESP_ERR_INVALID_ARG;
+        }
     }
     for (const Item &item : module.items) {
-        const auto same_id = [&](const Item &other) { return other.id == item.id; };
-        if (item.id == 0 || find_item(item.id) ||
-            std::ranges::count_if(module.items, same_id) != 1 ||
-            check_value(item, default_value(item)) != nullptr) {
-            ESP_LOGE(kTag, "%s.%s: duplicate ID or bad default", module.name, item.key);
+        const std::string key = nvs_name(item.key);
+        const auto same_key = [&](const Item &other) { return nvs_name(other.key) == key; };
+        const auto same_id = [&](const Item &other) { return other.dtmf_id == item.dtmf_id; };
+        const bool id_taken = item.dtmf_id != 0 &&
+            (name_of(item.dtmf_id) || std::ranges::count_if(module.items, same_id) != 1);
+        if (key.empty() || std::ranges::count_if(module.items, same_key) != 1 ||
+            id_taken || check_value(item, default_value(item)) != nullptr) {
+            ESP_LOGE(kTag, "%s.%s: bad key, default or DTMF ID", module.name, item.key);
             return ESP_ERR_INVALID_ARG;
+        }
+        /* So that hashed entries can be identified in an NVS dump. */
+        if (name_space != name || key != item.key) {
+            ESP_LOGD(kTag, "%s.%s is stored as %s:%s", module.name, item.key,
+                     name_space.c_str(), key.c_str());
         }
     }
     modules_.push_back(std::move(module));
     return ESP_OK;
 }
 
-Value Store::read_value(const Item &item) const
+Value Store::read_value(const Entry &entry) const
 {
-    const size_t pos = find_record(blob_, item.id);
-    if (pos < blob_.size() && blob_[pos + 2] == static_cast<uint8_t>(item.type)) {
-        const size_t size = blob_[pos + 3];
-        const uint8_t *data = blob_.data() + pos + kRecordHeader;
-        Value value;
-        if (item.type == Type::Str) {
-            value = std::string(reinterpret_cast<const char *>(data), size);
-        } else if (size == sizeof(int32_t)) {
-            int32_t number;
-            std::memcpy(&number, data, sizeof(number));
-            if (item.type == Type::Int) {
-                value = number;
-            } else if (number == 0 || number == 1) {
-                value = number == 1;
-            }
-        }
-        if (check_value(item, value) == nullptr) {
-            return value;
-        }
-    }
-    /* Never written, or no longer valid for this firmware. */
-    return default_value(item);
+    return read_stored(entry.module->name, *entry.item).value_or(default_value(*entry.item));
 }
 
-Value Store::current(const Item &item) const
+Value Store::current(const Entry &entry) const
 {
     std::scoped_lock lock(mutex_);
-    return read_value(item);
+    return read_value(entry);
 }
 
 Result<> Store::apply(std::span<const Change> changes)
 {
+    std::vector<Entry> entries;
+    entries.reserve(changes.size());
     for (const Change &change : changes) {
-        const Item *item = find_item(change.id);
-        if (!item) {
-            return fail(ESP_ERR_NOT_FOUND, "Unknown config ID " + std::to_string(change.id));
+        const std::optional<Entry> entry = find(change.name);
+        if (!entry) {
+            return unknown(change.name);
         }
         if (!std::holds_alternative<std::monostate>(change.value)) {
-            if (const char *problem = check_value(*item, change.value)) {
-                return fail(ESP_ERR_INVALID_ARG, std::string(item->key) + " " + problem);
+            if (const char *problem = check_value(*entry->item, change.value)) {
+                return fail(ESP_ERR_INVALID_ARG, change.name + " " + problem);
             }
         }
-    }
-    if (changes.empty()) {
-        return {};
+        entries.push_back(*entry);
     }
 
-    std::vector<CfgId> changed;    /* IDs whose value in use is now different */
-    esp_err_t err = ESP_OK;
+    std::vector<const Module *> changed;    /* modules whose values now differ */
+    Result<> result;
     {
         std::scoped_lock lock(mutex_);
-        if (read_only_) {
-            err = ESP_ERR_INVALID_STATE;
-        }
-        Blob next = blob_;
-        for (const Change &change : changes) {
+        for (size_t i = 0; i < changes.size(); i++) {
+            const auto &[module, item] = entries[i];
+            const Value &value = changes[i].value;
+            const bool reset = std::holds_alternative<std::monostate>(value);
+            const std::optional<Value> stored = read_stored(module->name, *item);
+            /* Skip the flash write when the entry already holds this. */
+            if (!reset && stored == value) {
+                continue;
+            }
+            const Value before = stored.value_or(default_value(*item));
+            const esp_err_t err = write_stored(module->name, *item, value);
             if (err != ESP_OK) {
+                result = fail(err, "Could not save " + changes[i].name + ": " +
+                                   esp_err_to_name(err));
                 break;
             }
-            const Item &item = *find_item(change.id);
-            const bool reset = std::holds_alternative<std::monostate>(change.value);
-            if (read_value(item) != (reset ? default_value(item) : change.value)) {
-                changed.push_back(item.id);
-            }
-            if (!edit_blob(next, item, change.value)) {
-                err = ESP_ERR_NO_MEM;
+            if (before != (reset ? default_value(*item) : value)) {
+                changed.push_back(module);
             }
         }
-        /* Skip the flash write when nothing stored would differ. */
-        if (err == ESP_OK && next != blob_) {
-            err = write_blob(next);
-            if (err == ESP_OK) {
-                blob_ = std::move(next);
-            }
-        }
-    }
-    if (err != ESP_OK) {
-        return fail(err, std::string("Could not save: ") + esp_err_to_name(err));
     }
 
+    /* Also runs after a failure, for whatever was saved before it. */
     for (const Module &module : modules_) {
-        const bool affected = std::ranges::any_of(module.items, [&](const Item &item) {
-            return std::ranges::find(changed, item.id) != changed.end();
-        });
-        if (affected && module.on_change) {
+        if (module.on_change && std::ranges::find(changed, &module) != changed.end()) {
             module.on_change();
         }
     }
-    return {};
+    return result;
 }
 
-Result<std::string> Store::get_text(CfgId id, bool remote) const
+Result<std::string> Store::get_text(std::string_view name, bool remote) const
 {
-    const Item *item = find_item(id);
-    if (!item) {
-        return fail(ESP_ERR_NOT_FOUND, "Unknown config ID " + std::to_string(id));
+    const std::optional<Entry> entry = find(name);
+    if (!entry) {
+        return unknown(name);
     }
-    if (remote && (item->flags & fSecret)) {
-        return fail(ESP_ERR_NOT_ALLOWED, std::string(item->key) + " cannot be read remotely");
+    if (remote && (entry->item->flags & fSecret)) {
+        return fail(ESP_ERR_NOT_ALLOWED, std::string(name) + " cannot be read remotely");
     }
-    const Value value = current(*item);
+    const Value value = current(*entry);
     if (const std::string *s = std::get_if<std::string>(&value)) {
         return *s;
     }
@@ -352,32 +343,33 @@ Result<std::string> Store::get_text(CfgId id, bool remote) const
     return std::to_string(std::get<int32_t>(value));
 }
 
-Result<> Store::set_text(CfgId id, bool remote, std::string_view text)
+Result<> Store::set_text(std::string_view name, bool remote, std::string_view text)
 {
-    const Item *item = find_item(id);
-    if (!item) {
-        return fail(ESP_ERR_NOT_FOUND, "Unknown config ID " + std::to_string(id));
+    const std::optional<Entry> entry = find(name);
+    if (!entry) {
+        return unknown(name);
     }
+    const Item *item = entry->item;
     if (remote && (item->flags & fSecret)) {
-        return fail(ESP_ERR_NOT_ALLOWED, std::string(item->key) + " cannot be set remotely");
+        return fail(ESP_ERR_NOT_ALLOWED, std::string(name) + " cannot be set remotely");
     }
     const std::string value(text);
     if (item->type == Type::Str) {
-        return set(id, value);
+        return set(name, value);
     }
     char *end;
     errno = 0;
     const long long number = std::strtoll(value.c_str(), &end, 10);
     if (end == value.c_str() || *end || errno || number < INT32_MIN || number > INT32_MAX) {
-        return fail(ESP_ERR_INVALID_ARG, std::string(item->key) + " must be a number");
+        return fail(ESP_ERR_INVALID_ARG, std::string(name) + " must be a number");
     }
     if (item->type == Type::Int) {
-        return set(id, static_cast<int32_t>(number));
+        return set(name, static_cast<int32_t>(number));
     }
     if (number != 0 && number != 1) {
-        return fail(ESP_ERR_INVALID_ARG, std::string(item->key) + " must be true or false");
+        return fail(ESP_ERR_INVALID_ARG, std::string(name) + " must be true or false");
     }
-    return set(id, number == 1);
+    return set(name, number == 1);
 }
 
 }  // namespace cfg

@@ -22,12 +22,12 @@ const char *check_password(std::string_view s)
 }
 
 constexpr cfg::Item kItems[] = {
-    {.id = kSsid, .key = "ssid", .type = cfg::Type::Str,
+    {.key = "ssid", .type = cfg::Type::Str, .dtmf_id = 100,
      .def_str = "OHR100", .min = 1, .max = kSsidMaxLength, .check = check_ssid},
-    {.id = kPassword, .key = "password", .type = cfg::Type::Str, .flags = cfg::fSecret,
+    {.key = "password", .type = cfg::Type::Str, .dtmf_id = 101, .flags = cfg::fSecret,
      .def_str = "changeme123", .min = kPasswordMinLength, .max = kPasswordMaxLength,
      .check = check_password},
-    {.id = kChannel, .key = "channel", .type = cfg::Type::Int,
+    {.key = "channel", .type = cfg::Type::Int, .dtmf_id = 102,
      .def_int = 6, .min = 1, .max = 11},
 };
 

@@ -76,7 +76,6 @@ extern "C" void app_main(void)
         nvs_err = nvs_flash_init();
     }
     ESP_ERROR_CHECK(nvs_err);
-    ESP_ERROR_CHECK(cfg::store().init());
 
     /* Each feature registers its own settings as it starts. */
     ESP_ERROR_CHECK(wifi::start_ap());

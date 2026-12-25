@@ -9,10 +9,10 @@
 
 namespace wifi {
 
-/* Config IDs for the Wi-Fi module: block 100-199. */
-inline constexpr cfg::CfgId kSsid = 100;
-inline constexpr cfg::CfgId kPassword = 101;
-inline constexpr cfg::CfgId kChannel = 102;
+/* Full config names for the Wi-Fi module. */
+inline constexpr const char *kSsid = "wifi.ssid";
+inline constexpr const char *kPassword = "wifi.password";
+inline constexpr const char *kChannel = "wifi.channel";
 
 inline constexpr size_t kSsidMaxLength = 32;
 inline constexpr size_t kPasswordMinLength = 8;

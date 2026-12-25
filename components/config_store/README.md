@@ -1,45 +1,64 @@
 # config_store
 
-Typed settings in NVS, addressed by name (JSON) or numeric ID (serial, DTMF).
+Typed settings in NVS. Each setting is one NVS entry:
+
+| NVS | Comes from | Example |
+|---|---|---|
+| namespace | module name, hashed if too long | `auth` |
+| key | item key, hashed if too long | `ssid` |
+| type | item type: `string`, `i32`, or `u8` for bool | `string` |
+
+Code, serial and JSON use the name. The optional `dtmf_id` number is only for
+DTMF commands.
 
 ## Adding a module
 
 ```cpp
 #include "config_store.hpp"
 
-enum : uint16_t { kPort1Route = 200, kPort1Enabled = 201 };
-
 static constexpr cfg::Item kItems[] = {
-    {.id = kPort1Route, .key = "port1_route", .type = cfg::Type::Int,
+    {.key = "p1.route", .type = cfg::Type::Int, .dtmf_id = 200,
      .def_int = 1, .min = 0, .max = 15},          /* bitmask of outputs */
-    {.id = kPort1Enabled, .key = "port1_enabled", .type = cfg::Type::Bool,
-     .def_int = 1},
+    {.key = "p1.enabled", .type = cfg::Type::Bool, .def_int = 1},
 };
 
-/* after cfg::store().init(); on_change is optional and may be a lambda */
+/* after nvs_flash_init(); on_change is optional and may be a lambda */
 ESP_ERROR_CHECK(cfg::store().add({.name = "ports", .items = kItems}));
 ```
 
 ## Reading and writing
 
 ```cpp
-int32_t route = cfg::store().get<int32_t>(kPort1Route).value();
+int32_t route = cfg::store().get<int32_t>("ports.p1.route").value();
 
-if (auto result = cfg::store().set(kPort1Route, 3); !result) {
+if (auto result = cfg::store().set("ports.p1.route", 3); !result) {
     ESP_LOGW("ports", "%s", result.error().message.c_str());
 }
 ```
 
-`value()` aborts on an unknown ID or wrong type, so use it only for your own items.
+`value()` aborts on an unknown name or wrong type, so use it only for your own items.
+
+A DTMF decoder turns its number into a name, then asks for remote access so
+secrets are refused:
+
+```cpp
+if (auto name = cfg::store().name_of(102)) {       /* "wifi.channel" */
+    cfg::store().set_text(*name, true, "5");
+}
+```
 
 ## Rules
 
-- IDs are permanent. Never renumber or reuse one. Give each module a block of 100.
-- Keys and module names can be renamed, but old backup files will then be rejected.
+- Module names and keys can be any length. NVS allows 15 characters, so a longer
+  one is stored as the first 15 hex digits of its FNV-1a hash. The mapping is
+  logged at startup. Module names cannot contain dots.
+- A module name must not clash with another NVS namespace, such as `phy`.
+- Renaming a module or key loses its saved value.
+- DTMF IDs must be unique. Give each module a block of 100.
 - Only written values are stored, so new defaults reach untouched settings.
-- Writes through `apply` and `import_json` are all-or-nothing.
-- Mark passwords `cfg::kSecret`.
-- All stored values together must fit in 4096 bytes, 4 of which are overhead per value.
+- `apply` and `import_json` check everything before saving anything. NVS has no
+  transactions, so a power cut or write error can still leave a partial update.
+- Mark passwords `cfg::fSecret`.
 - Exceptions are off, so running out of memory aborts. Limit the size of outside input.
 
 ## Web backup and restore (not wired up yet)

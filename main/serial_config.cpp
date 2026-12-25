@@ -1,6 +1,5 @@
 #include "serial_config.hpp"
 
-#include <charconv>
 #include <cstdio>
 #include <optional>
 #include <string>
@@ -103,35 +102,28 @@ std::string_view next_word(std::optional<std::string_view> &rest)
 }
 
 /* get, set and reset. */
-void id_command(std::string_view command, std::optional<std::string_view> rest)
+void value_command(std::string_view command, std::optional<std::string_view> rest)
 {
-    const std::string_view id_text = next_word(rest);
-    const char *last = id_text.data() + id_text.size();
-    cfg::CfgId id = 0;
-    const auto [end, error] = std::from_chars(id_text.data(), last, id);
-    if (error != std::errc{} || end != last || id == 0) {
-        printf("ERR bad ID\n");
-        return;
-    }
+    const std::string_view name = next_word(rest);
 
     cfg::Store &config = cfg::store();
     if (command == "get") {
-        if (const auto value = config.get_text(id, false)) {
+        if (const auto value = config.get_text(name, false)) {
             printf("OK %s\n", value->c_str());
         } else {
             printf("ERR %s\n", esp_err_to_name(value.error().code));
         }
     } else if (command == "set") {
         if (!rest) {
-            printf("ERR usage: set <id> <value>\n");
-        /* Everything after the ID is the value, spaces included. */
-        } else if (const auto result = config.set_text(id, false, *rest)) {
+            printf("ERR usage: set <name> <value>\n");
+        /* Everything after the name is the value, spaces included. */
+        } else if (const auto result = config.set_text(name, false, *rest)) {
             printf("OK\n");
         } else {
             printf("ERR %s\n", result.error().message.c_str());
         }
     } else {
-        const auto result = config.reset(id);
+        const auto result = config.reset(name);
         printf("%s\n", result ? "OK" : esp_err_to_name(result.error().code));
     }
 }
@@ -147,9 +139,9 @@ void run_command(std::string_view line)
     } else if (command == "import") {
         import_json();
     } else if ((command == "get" || command == "set" || command == "reset") && rest) {
-        id_command(command, rest);
+        value_command(command, rest);
     } else if (!command.empty()) {
-        printf("Commands: get <id> | set <id> <value> | reset <id> |\n"
+        printf("Commands: get <name> | set <name> <value> | reset <name> |\n"
                "  export [module] | export-secrets [module] | import\n");
     }
 }

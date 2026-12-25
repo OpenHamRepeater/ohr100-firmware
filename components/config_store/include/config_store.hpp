@@ -1,6 +1,10 @@
 /*
  * Pluggable configuration store on top of NVS.
  *
+ * Each setting is its own NVS entry: the module name is the namespace and the
+ * item key is the NVS key. Names too long for NVS are replaced by a hash. Code refers to a setting by its full name,
+ * "<module>.<key>", e.g. "wifi.ssid".
+ *
  * Feature code describes its settings in a cfg::Module and adds it to the
  * store, which handles defaults, validation, persistence and JSON. The store
  * knows nothing about what any setting means.
@@ -24,25 +28,27 @@
 
 namespace cfg {
 
-/* The numeric values are stored in NVS, so do not reorder them. */
+/* Stored as NVS u8, i32 and string entries. */
 enum class Type : uint8_t { Bool, Int, Str };
 
 /* A setting's value. std::monostate in a Change means "back to the default". */
 using Value = std::variant<std::monostate, bool, int32_t, std::string>;
 
-using Flag = uint32_t;
+using Flag = uint32_t; // TODO right size this once the number of flags is decided
 using CfgId = uint16_t;
 
 /* Left out of exports unless asked for, and blocked from remote access. */
 inline constexpr size_t kMaxStringLength = 255;
+/* NVS limit for namespaces and keys. Longer names are hashed to fit. */
+inline constexpr size_t kMaxNvsNameLength = 15;
 // Flags
 inline constexpr Flag fSecret = 1u << 0;
 
 
 struct Item {
-    CfgId id;                /* Unique across all modules, never reused. Not 0. */
-    const char *key;            /* Name in JSON */
+    const char *key;            /* JSON and NVS key; may be a path like "a.b" */
     Type type;
+    CfgId dtmf_id = 0;          /* Number for DTMF commands; 0 means this is inaccessible to DTMF and command serial mode */
     Flag flags = 0;
     int32_t def_int = 0;        /* Default for Int and Bool */
     const char *def_str = "";   /* Default for Str */
@@ -52,7 +58,8 @@ struct Item {
 };
 
 struct Module {
-    const char *name;               /* JSON object name; "format" is reserved */
+    const char *name;               /* NVS namespace and JSON object name. No
+                                     * dots; "format" is reserved. */
     std::span<const Item> items;    /* must stay valid forever */
     /* Optional. Called once after a write changes any of this module's values,
      * in the writer's task. Keep it short (e.g. notify a task). */
@@ -60,7 +67,7 @@ struct Module {
 };
 
 struct Change {
-    CfgId id;
+    std::string name;   /* "<module>.<key>" */
     Value value;
 };
 
@@ -74,32 +81,37 @@ using Result = std::expected<T, Error>;
 
 class Store {
 public:
-    /* Call after nvs_flash_init(). */
-    esp_err_t init();
-
-    /* Add modules at startup, before other tasks use the store. */
+    /* Add modules at startup (after nvs_flash_init()), before other tasks use the store. */
     // TODO rename to add_module
     esp_err_t add(Module module);
 
     /* The current value (saved, or else the default).
      * T is bool, int32_t or std::string. */
     template <typename T>
-    std::expected<T, esp_err_t> get(CfgId id) const;
+    std::expected<T, esp_err_t> get(std::string_view name) const;
 
-    /* Validate every change, then save all of them in one write, or none. */
+    /* The full name of the setting with this DTMF number. */
+    std::optional<std::string> name_of(CfgId dtmf_id) const;
+
+    /* Validate every change, then save them one entry at a time. An invalid
+     * change means nothing is saved, but NVS has no transactions: a power cut
+     * or write error part way through leaves the earlier entries saved. */
     Result<> apply(std::span<const Change> changes);
     Result<> apply(std::initializer_list<Change> changes)
     {
         return apply(std::span<const Change>(changes.begin(), changes.size()));
     }
-    Result<> set(CfgId id, Value value) { return apply({{id, std::move(value)}}); }
-    Result<> reset(CfgId id) { return apply({{id, {}}}); }
+    Result<> set(std::string_view name, Value value)
+    {
+        return apply({{std::string(name), std::move(value)}});
+    }
+    Result<> reset(std::string_view name) { return set(name, {}); }
 
     // TODO are these actually needed?
-    /* Text access by ID, for text based interactions. With remote set, secret
-     * items are refused with ESP_ERR_NOT_ALLOWED. Booleans are "0" or "1". */
-    Result<std::string> get_text(CfgId id, bool remote) const;
-    Result<> set_text(CfgId id, bool remote, std::string_view value);
+    /* Text access, for text based interactions. With remote set, secret items
+     * are refused with ESP_ERR_NOT_ALLOWED. Booleans are "0" or "1". */
+    Result<std::string> get_text(std::string_view name, bool remote) const;
+    Result<> set_text(std::string_view name, bool remote, std::string_view value);
 
     /* Export one module, or all of them. */
     Result<std::string> export_json(std::optional<std::string_view> module,
@@ -111,28 +123,31 @@ public:
     Result<> import_json(const std::string &json);
 
 private:
-    const Item *find_item(CfgId id) const;
+    struct Entry {
+        const Module *module;
+        const Item *item;
+    };
+
+    std::optional<Entry> find(std::string_view name) const;
     const Module *find_module(std::string_view name) const;
-    Value read_value(const Item &item) const;    /* caller holds mutex_ */
-    Value current(const Item &item) const;
+    Value read_value(const Entry &entry) const;     /* caller holds mutex_ */
+    Value current(const Entry &entry) const;
 
     std::vector<Module> modules_;
-    mutable std::mutex mutex_;      /* guards blob_ */
-    std::vector<uint8_t> blob_;     /* copy of what is in NVS */
-    bool read_only_ = false;        /* set if saved data could not be read */
+    mutable std::mutex mutex_;      /* keeps readers out of a multi-value write */
 };
 
 /* The application's one store. */
 Store &store();
 
 template <typename T>
-std::expected<T, esp_err_t> Store::get(CfgId id) const
+std::expected<T, esp_err_t> Store::get(std::string_view name) const
 {
-    const Item *item = find_item(id);
-    if (!item) {
+    const std::optional<Entry> entry = find(name);
+    if (!entry) {
         return std::unexpected(ESP_ERR_NOT_FOUND);
     }
-    Value value = current(*item);
+    Value value = current(*entry);
     if (T *typed = std::get_if<T>(&value)) {
         return std::move(*typed);
     }
