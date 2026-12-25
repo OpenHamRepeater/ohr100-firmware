@@ -211,7 +211,7 @@ std::optional<Store::Entry> Store::find(std::string_view name) const
     return std::nullopt;
 }
 
-std::optional<std::string> Store::name_of(CfgId dtmf_id) const
+std::optional<std::string> Store::key_from_num(CfgNum dtmf_id) const
 {
     if (dtmf_id != 0) {
         for (const Module &module : modules_) {
@@ -225,7 +225,7 @@ std::optional<std::string> Store::name_of(CfgId dtmf_id) const
     return std::nullopt;
 }
 
-esp_err_t Store::add(Module module)
+esp_err_t Store::add_module(Module module)
 {
     const std::string_view name = module.name;
     if (name.empty() || name == "format" || name.find('.') != std::string_view::npos) {
@@ -245,7 +245,7 @@ esp_err_t Store::add(Module module)
         const auto same_key = [&](const Item &other) { return nvs_name(other.key) == key; };
         const auto same_id = [&](const Item &other) { return other.dtmf_id == item.dtmf_id; };
         const bool id_taken = item.dtmf_id != 0 &&
-            (name_of(item.dtmf_id) || std::ranges::count_if(module.items, same_id) != 1);
+            (key_from_num(item.dtmf_id) || std::ranges::count_if(module.items, same_id) != 1);
         if (key.empty() || std::ranges::count_if(module.items, same_key) != 1 ||
             id_taken || check_value(item, default_value(item)) != nullptr) {
             ESP_LOGE(kTag, "%s.%s: bad key, default or DTMF ID", module.name, item.key);

@@ -35,7 +35,7 @@ enum class Type : uint8_t { Bool, Int, Str };
 using Value = std::variant<std::monostate, bool, int32_t, std::string>;
 
 using Flag = uint32_t; // TODO right size this once the number of flags is decided
-using CfgId = uint16_t;
+using CfgNum = uint16_t;
 
 /* Left out of exports unless asked for, and blocked from remote access. */
 inline constexpr size_t kMaxStringLength = 255;
@@ -48,7 +48,7 @@ inline constexpr Flag fSecret = 1u << 0;
 struct Item {
     const char *key;            /* JSON and NVS key; may be a path like "a.b" */
     Type type;
-    CfgId dtmf_id = 0;          /* Number for DTMF commands; 0 means this is inaccessible to DTMF and command serial mode */
+    CfgNum dtmf_id = 0;          /* Number identifier of this config value for command mode; 0 means this is not supported by the simple nexus config handler */
     Flag flags = 0;
     int32_t def_int = 0;        /* Default for Int and Bool */
     const char *def_str = "";   /* Default for Str */
@@ -82,8 +82,7 @@ using Result = std::expected<T, Error>;
 class Store {
 public:
     /* Add modules at startup (after nvs_flash_init()), before other tasks use the store. */
-    // TODO rename to add_module
-    esp_err_t add(Module module);
+    esp_err_t add_module(Module module);
 
     /* The current value (saved, or else the default).
      * T is bool, int32_t or std::string. */
@@ -91,7 +90,7 @@ public:
     std::expected<T, esp_err_t> get(std::string_view name) const;
 
     /* The full name of the setting with this DTMF number. */
-    std::optional<std::string> name_of(CfgId dtmf_id) const;
+    std::optional<std::string> key_from_num(CfgNum dtmf_id) const;
 
     /* Validate every change, then save them one entry at a time. An invalid
      * change means nothing is saved, but NVS has no transactions: a power cut

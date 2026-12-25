@@ -35,7 +35,7 @@ constexpr cfg::Item kItems[] = {
 
 esp_err_t register_settings(std::function<void()> on_change)
 {
-    return cfg::store().add({.name = "wifi", .items = kItems, .on_change = std::move(on_change)});
+    return cfg::store().add_module({.name = "wifi", .items = kItems, .on_change = std::move(on_change)});
 }
 
 }  // namespace wifi
