@@ -1,0 +1,22 @@
+Component,Command ID,Command Name,Value,Extra Args,Description,Default,Inverted Action
+id,,CW ID,port # (or self if unset),-,Requests transmitting the configured ID via the specified port,"""""",-
+control,,TX inhibit,port # (or self if unset),-,Disable sending PTT and audio on the port,,Gets the TX inhibit status for the port
+control,,TX enable,port # (or self if unset),-,Enable sending PTT and audio on the port,,Gets the TX inhibit status for the port
+id,,set callsign,first char,remaining chars,"sets the callsign used for IDs, See Character Lookup Table",,gets the callsign as letters.
+access,,login,user ID,password,Login the current access method (port or serial) as the specified user,,
+access,,set command user,command,user ID,Allows the specified user to use the specified command,,"returns if user can run command (user ID is not allowed, this can only be used to check self's permissions)"
+access,,logout,-,-,"Removes any user ID associated to the current access method. It returns to ""nobody"" permissions",,-
+ui,,set output format,"1: CW, 2: DTMF, 3: voice",port # (or self if unset),Sets the method used to output status or getter'd values to ports.,,Gets the output format for the current port
+control,,set courtesy tone frequency,frequency in Hz,port # (or self if unset),Set the tone played as a courtest tone at the end of a transmission,,Gets the courtesy tone frequency
+control,,Set courtesy tone status,"0: off, 1: on",port # (or self if unset),Enable or disable the courtesy tone,,Gets the courtesy tone status
+control,,set courtesy tone delay,time in 10ms,port # (or self if unset),Set how long after RX stops the courtesy tone should begin,,Gets the courtesy tone delay
+control,,set courtesy tone length,time in 1ms,port # (or self if unset),Set how long the courtesy tone plays,,Gets the courtesy tone length
+control,,sleep,time in 1ms,port # (or self if unset),Delays parsing of further commands until specified time has elapsed. Used in macros,,-
+macro,,set macro,macro command ID,command and any arguments,Allows creating an alias/macro for a command. Run this command multiple times to add steps to the macro to be run in the order added.,,
+macro,,clear macro,macro command ID,-,clears the specified macro,,
+access,,create user,user ID,optional username,Creates a new user with no allowed commands,,check if user exists
+clock,,set time,hour (24 hour),"minute, second",Sets the clock to the provided time,,
+control,,set invert prefix,prefix DTMF digit,-,"Sets which character (0-9,A-D) is is used to prefix commands to get the inverted action. Commands are 3 digits, inverted are 4 (prefix + 3)",A,Gets the invert prefix
+id,,set ID method,"1: CW, 2: voice synth, 3: recording",port # (or self if unset),Sets what method of identification is used,1,Gets the ID method
+auth,,set login idle timeout,time in 10s,port # (or self if unset),Sets how long an interface must have no commands run before automatically logging out the user,3,Gets the timeout
+cli,,Switch serial console to CLI mode,-,-,"Switches the serial console to the CLI mode. Use ""exit"" to switch back to command mode",,-

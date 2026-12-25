@@ -18,7 +18,8 @@
 				"espressif.esp-idf-extension",
 				"ms-vscode.cpptools-extension-pack",
 				"streetsidesoftware.code-spell-checker",
-				"ms-vscode.hexeditor"
+				"ms-vscode.hexeditor",
+				"yzhang.markdown-all-in-one"
 			]
 		}
 	},
