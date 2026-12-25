@@ -6,19 +6,22 @@
   - RX audio
   - TX audio
   - PTT
-  - COS/COR
+  - COS/COR squelch break detection
   - PL/CTCSS detect
   - PL/CTCSS encode
-- Serial Console: A serial connection to the controller, via a UART/RS-232 or via a TCP/telnet socket
-- Interface: A port or the serial interface; an access method which supports running commands via DTMF or text
+- Serial Console: A serial connection to the controller, via UART/RS-232 or via a TCP/telnet socket
+- Action: a command or CLI call from an Interface
+- Handler: a function in a command class which is called by the nexus when it recieves an action
+- Nexus: the controller which interfaces pass actions. components register commands with it and the nexus will pass actions to the Handler if allowed (see [Auth details](#auth))
+- Interface: A radio port or serial console; an access method which supports running commands via DTMF or text
+- Radio Port: the ports connecting radios to the controller. These have control signals as well as audio in and out. The port also provides a DTMF decoder which is used as an Interface.
 
 ## Auth
 
 ### Authentication
 
-The factory defaults creates two users: "admin" (user ID 0) and "nobody" (user ID 999). These users can't be deleted but can have their permissions changed.
+The factory defaults creates two users: "admin" (user ID 1) and "nobody" (user ID 0). These users can't be deleted but can have their permissions changed.
 New users can be created to allow for limited access. For example a "net control" account which can adjust the hangtime or a "operator" user which can adjust some settings without full admin control.
-
 
 ### Authorization
 
@@ -43,20 +46,20 @@ Commands can optionally have an "inverted" action which can be done by prefixing
 Some commands (like setting the callsign) need to use the full alphabet instead of just the 0-9, A-D that DTMF supports.
 If using the basic serial interface, you can just pass the correct letter and it will be converted to the correct format.
 
-This table shows the value to use for each letter and number. It is just (uppercase) ASCII for the letters and 0-9 for 0-9
+This table shows the value to use for each letter and number. It is just (uppercase) ASCII for the letters and numbers.
 
 | Letter/Number | Value |
 | --- | --- |
-| 0 | 0  |
-| 1 | 1  |
-| 2 | 2  |
-| 3 | 3  |
-| 4 | 4  |
-| 5 | 5  |
-| 6 | 6  |
-| 7 | 7  |
-| 8 | 8  |
-| 9 | 9  |
+| 0 | 40 |
+| 1 | 41 |
+| 2 | 42 |
+| 3 | 43 |
+| 4 | 44 |
+| 5 | 45 |
+| 6 | 46 |
+| 7 | 47 |
+| 8 | 48 |
+| 9 | 49 |
 | A | 65 |
 | B | 66 |
 | C | 67 |
