@@ -31,4 +31,3 @@ extern "C" void app_main(void)
     ESP_ERROR_CHECK(wifi::start_ap());
     ESP_ERROR_CHECK(web::start());
     ESP_ERROR_CHECK(serial::start());
-}
