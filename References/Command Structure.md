@@ -15,6 +15,8 @@
 - Nexus: the controller which interfaces pass actions. components register commands with it and the nexus will pass actions to the Handler if allowed (see [Auth details](#auth))
 - Interface: A radio port or serial console; an access method which supports running commands via DTMF or text
 - Radio Port: the ports connecting radios to the controller. These have control signals as well as audio in and out. The port also provides a DTMF decoder which is used as an Interface.
+- Command Mode: simple, digit-only interaction mode. This mode is fully compatible with DTMF and only uses digits available in DTMF.
+- CLI Mode: an interactive, text-based control mode. This can only be used by interfaces which support full ASCII text (serial console, telnet). All interfaces start in Command mode and can enter CLI Mode via a command
 
 ## Auth
 
