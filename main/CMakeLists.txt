@@ -1,9 +1,14 @@
 idf_component_register(
     SRCS
-        "ohr100.c"
-        "web_ap.c"
+        "ohr100.cpp"
+        "serial_config.cpp"
+        "web_server.cpp"
+        "wifi_ap.cpp"
+        "wifi_settings.cpp"
     PRIV_REQUIRES
+        config_store
         esp_driver_gpio
+        esp_driver_uart
         esp_event
         esp_http_server
         esp_netif
