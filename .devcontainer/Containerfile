@@ -11,10 +11,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 && rm -rf /var/lib/apt/lists/*
 
 # Tools the firmware build uses to minify the web UI.
-COPY components/web/requirements.txt /tmp/web-requirements.txt
-RUN . "$IDF_PATH/export.sh" >/dev/null \
-    && python -m pip install --no-cache-dir -r /tmp/web-requirements.txt \
-    && rm /tmp/web-requirements.txt
+# COPY components/web/requirements.txt /tmp/web-requirements.txt
+# RUN . "$IDF_PATH/export.sh" >/dev/null \
+#     && python -m pip install --no-cache-dir -r /tmp/web-requirements.txt \
+#     && rm /tmp/web-requirements.txt
 
 # The Ubuntu 24.04 base ships an "ubuntu" user at UID/GID 1000; remove it so
 # the vscode user can take that UID (VS Code remaps it to the host UID anyway).

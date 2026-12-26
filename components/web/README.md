@@ -7,7 +7,8 @@ UI and API always match and update together. To add a file, list it in
 `CMakeLists.txt` and in the table in `server.cpp`.
 
 The build minifies each file into the build directory with `minify.py` and embeds
-that copy. The dev container has the tools installed. Elsewhere, install them once
+that copy. To embed the files as written, turn off **Web UI → Minify the web
+files** in `idf.py menuconfig` (`CONFIG_WEB_MINIFY`). The dev container has the tools installed. Elsewhere, install them once
 into ESP-IDF's Python environment (with ESP-IDF activated):
 
 ```sh

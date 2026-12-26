@@ -47,3 +47,6 @@ CONFIG_ESP_COREDUMP_CHECK_BOOT=y
 # The web server alone can use 10 sockets; the captive portal DNS needs one more
 # TODO calculate this based off the configured max telnet interfaces
 CONFIG_LWIP_MAX_SOCKETS=16
+
+# TMP until the devcontainer is fixed to include the needed python packages
+CONFIG_WEB_MINIFY=n

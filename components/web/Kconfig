@@ -1,0 +1,9 @@
+menu "Web UI"
+    config WEB_MINIFY
+        bool "Minify the web files"
+        default y
+        help
+            Embed minified copies of the HTML, CSS and JavaScript. Turn this off
+            to debug them in the browser as written. Off also removes the need
+            for the packages in components/web/requirements.txt.
+endmenu

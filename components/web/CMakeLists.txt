@@ -15,8 +15,9 @@ idf_component_register(
         network
 )
 
-# Files served by the web server. Each is minified into the build directory, and
-# that copy is embedded; the files in www/ are left as they are.
+# Files served by the web server. With CONFIG_WEB_MINIFY, each is minified into
+# the build directory and that copy is embedded. The files in www/ are left as
+# they are.
 set(web_files
     app.js
     index.html
@@ -29,6 +30,11 @@ set(web_files
 idf_build_get_property(python PYTHON)
 foreach(file IN LISTS web_files)
     set(source "${COMPONENT_DIR}/www/${file}")
+    if(NOT CONFIG_WEB_MINIFY)
+        target_add_binary_data(${COMPONENT_LIB} "${source}" BINARY)
+        continue()
+    endif()
+
     set(minified "${CMAKE_CURRENT_BINARY_DIR}/www/${file}")
     add_custom_command(
         OUTPUT "${minified}"
