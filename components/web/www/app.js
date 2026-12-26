@@ -44,6 +44,32 @@ const pages = {
   async wifi() {
     const form = byId("join");
     const forget = byId("forget");
+    const networks = byId("networks");
+    const rescan = byId("rescan");
+
+    const scan = async () => {
+      rescan.disabled = true;
+      say("Scanning for Wi-Fi networks...");
+      try {
+        const result = await api("/wifi/scan");
+        networks.replaceChildren(new Option("Select a discovered network...", ""));
+        for (const ssid of result.networks) {
+          networks.add(new Option(ssid, ssid));
+        }
+        say(result.networks.length
+          ? "Found " + result.networks.length + " network(s)."
+          : "No networks found. You can enter an SSID manually.");
+      } finally {
+        rescan.disabled = false;
+      }
+    };
+
+    networks.addEventListener("change", () => {
+      if (networks.value) {
+        form.elements.ssid.value = networks.value;
+      }
+    });
+    rescan.addEventListener("click", () => scan().catch((error) => say(error.message)));
 
     onSubmit(form, async () => {
       const ssid = form.elements.ssid.value;
@@ -68,6 +94,7 @@ const pages = {
         .then(() => {
           form.reset();
           form.elements.ssid.value = "";
+          networks.value = "";
           forget.hidden = true;
           say("Network forgotten.");
         })
@@ -77,6 +104,7 @@ const pages = {
     const { ssid } = await wifiConfig();
     form.elements.ssid.value = ssid;
     forget.hidden = ssid === "";
+    await scan().catch((error) => say(error.message));
   },
 
   async settings() {

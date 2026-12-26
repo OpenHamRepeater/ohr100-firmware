@@ -4,12 +4,14 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "cJSON.h"
 #include "config_store.hpp"
 #include "esp_app_desc.h"
 #include "esp_timer.h"
 #include "network.hpp"
+#include "radio.hpp"
 
 namespace web {
 namespace {
@@ -62,6 +64,22 @@ esp_err_t get_status(httpd_req_t *req)
     cJSON *network = cJSON_AddObjectToObject(root.get(), "network");
     cJSON_AddBoolToObject(network, "connected", !status.ip.empty());
     cJSON_AddStringToObject(network, "ip", status.ip.c_str());
+    return send_json(req, root.get());
+}
+
+esp_err_t get_wifi_scan(httpd_req_t *req)
+{
+    std::vector<std::string> networks;
+    const esp_err_t err = net::radio::scan_networks(networks);
+    if (err != ESP_OK) {
+        return send_error(req, "500 Internal Server Error", esp_err_to_name(err));
+    }
+
+    const Json root(cJSON_CreateObject(), cJSON_Delete);
+    cJSON *items = cJSON_AddArrayToObject(root.get(), "networks");
+    for (const std::string &ssid : networks) {
+        cJSON_AddItemToArray(items, cJSON_CreateString(ssid.c_str()));
+    }
     return send_json(req, root.get());
 }
 
@@ -143,6 +161,8 @@ esp_err_t register_api(httpd_handle_t server)
     const httpd_uri_t routes[] = {
         {.uri = "/api/v1/status", .method = HTTP_GET,
          .handler = protect<get_status>, .user_ctx = nullptr},
+        {.uri = "/api/v1/wifi/scan", .method = HTTP_GET,
+         .handler = protect<get_wifi_scan>, .user_ctx = nullptr},
         {.uri = "/api/v1/config", .method = HTTP_GET,
          .handler = protect<get_config>, .user_ctx = nullptr},
         {.uri = "/api/v1/config", .method = HTTP_PATCH,
