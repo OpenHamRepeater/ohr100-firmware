@@ -4,12 +4,14 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "cJSON.h"
 #include "config_store.hpp"
 #include "esp_app_desc.h"
 #include "esp_timer.h"
 #include "network.hpp"
+#include "radio.hpp"
 
 namespace web {
 namespace {
@@ -19,8 +21,6 @@ constexpr size_t kMaxBody = 4096;
 using Json = std::unique_ptr<cJSON, decltype(&cJSON_Delete)>;
 using Handler = esp_err_t (*)(httpd_req_t *);
 
-/* Every API request passes through here, so this is where HTTP basic auth
- * goes. Until then, anyone who can reach the device can use the API. */
 bool authorize(httpd_req_t *)
 {
     return true;
@@ -65,6 +65,22 @@ esp_err_t get_status(httpd_req_t *req)
     return send_json(req, root.get());
 }
 
+esp_err_t get_wifi_scan(httpd_req_t *req)
+{
+    std::vector<std::string> networks;
+    const esp_err_t err = net::radio::scan_networks(networks);
+    if (err != ESP_OK) {
+        return send_error(req, "500 Internal Server Error", esp_err_to_name(err));
+    }
+
+    const Json root(cJSON_CreateObject(), cJSON_Delete);
+    cJSON *items = cJSON_AddArrayToObject(root.get(), "networks");
+    for (const std::string &ssid : networks) {
+        cJSON_AddItemToArray(items, cJSON_CreateString(ssid.c_str()));
+    }
+    return send_json(req, root.get());
+}
+
 /* Secrets are never sent: there is no authentication yet. */
 esp_err_t send_config(httpd_req_t *req, std::optional<std::string_view> module)
 {
@@ -91,8 +107,6 @@ esp_err_t get_module(httpd_req_t *req)
 
 esp_err_t patch_config(httpd_req_t *req)
 {
-    /* A web page on another site cannot send this without a CORS preflight,
-     * which we never approve. */
     char type[64] = "";
     httpd_req_get_hdr_value_str(req, "Content-Type", type, sizeof(type));
     if (!std::string_view(type).starts_with("application/json")) {
@@ -100,7 +114,6 @@ esp_err_t patch_config(httpd_req_t *req)
                           "Content-Type must be application/json");
     }
     if (req->content_len > kMaxBody) {
-        /* The server discards the unread body, so the client gets this reply. */
         return send_error(req, "413 Content Too Large", "Request too large");
     }
 
@@ -143,6 +156,8 @@ esp_err_t register_api(httpd_handle_t server)
     const httpd_uri_t routes[] = {
         {.uri = "/api/v1/status", .method = HTTP_GET,
          .handler = protect<get_status>, .user_ctx = nullptr},
+        {.uri = "/api/v1/wifi/scan", .method = HTTP_GET,
+         .handler = protect<get_wifi_scan>, .user_ctx = nullptr},
         {.uri = "/api/v1/config", .method = HTTP_GET,
          .handler = protect<get_config>, .user_ctx = nullptr},
         {.uri = "/api/v1/config", .method = HTTP_PATCH,
