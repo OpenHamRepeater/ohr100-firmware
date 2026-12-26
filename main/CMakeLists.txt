@@ -4,6 +4,7 @@ idf_component_register(
         "serial_config.cpp"
         "web_server.cpp"
     PRIV_REQUIRES
+        #command_nexus
         config_store
         esp_driver_gpio
         esp_driver_uart
