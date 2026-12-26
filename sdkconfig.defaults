@@ -43,3 +43,7 @@ CONFIG_ESP_COREDUMP_DATA_FORMAT_ELF=y
 CONFIG_ESP_COREDUMP_CHECKSUM_CRC32=y
 # check and report existing coredumps on boot
 CONFIG_ESP_COREDUMP_CHECK_BOOT=y
+
+# The web server alone can use 10 sockets; the captive portal DNS needs one more
+# TODO calculate this based off the configured max telnet interfaces
+CONFIG_LWIP_MAX_SOCKETS=16

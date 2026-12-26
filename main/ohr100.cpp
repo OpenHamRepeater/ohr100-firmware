@@ -13,7 +13,7 @@
 #include "config_store.hpp"
 #include "serial_config.hpp"
 #include "web_server.hpp"
-#include "wifi_ap.hpp"
+#include "network.hpp"
 
 extern "C" void app_main(void)
 {
@@ -28,6 +28,7 @@ extern "C" void app_main(void)
     ESP_ERROR_CHECK(nvs_err);
 
     /* Each feature registers its own settings as it starts. */
-    ESP_ERROR_CHECK(wifi::start_ap());
+    ESP_ERROR_CHECK(net::start());
     ESP_ERROR_CHECK(web::start());
     ESP_ERROR_CHECK(serial::start());
+}

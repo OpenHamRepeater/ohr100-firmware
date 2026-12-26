@@ -1,0 +1,28 @@
+/* The hardware side of networking, kept thin. Used only by the manager. */
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <string>
+
+#include "esp_err.h"
+
+namespace net::radio {
+
+enum class Event { Connected, Disconnected };
+using EventHandler = void (*)(Event);
+
+/* Call after esp_netif_init() and creating the default event loop. */
+esp_err_t init(EventHandler handler, const char *hostname);
+std::array<uint8_t, 6> ap_mac();
+
+esp_err_t set_mode(bool ap, bool station);
+esp_err_t configure_ap(const std::string &ssid, const std::string &password, int channel);
+esp_err_t connect(const std::string &ssid, const std::string &password);
+void disconnect();
+
+bool ap_has_clients();
+uint32_t ap_address();          /* network byte order */
+std::string station_address();  /* empty if none */
+
+}  // namespace net::radio

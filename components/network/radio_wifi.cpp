@@ -1,0 +1,139 @@
+#include "radio.hpp"
+
+#include <cstring>
+
+#include "esp_event.h"
+#include "esp_mac.h"
+#include "esp_netif.h"
+#include "esp_wifi.h"
+
+namespace net::radio {
+namespace {
+
+constexpr int kMaxClients = 4;
+
+EventHandler g_handler;
+esp_netif_t *g_ap;
+esp_netif_t *g_station;
+bool g_started;
+
+void on_event(void *, esp_event_base_t base, int32_t id, void *)
+{
+    if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
+        g_handler(Event::Connected);
+    } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
+        g_handler(Event::Disconnected);
+    }
+}
+
+esp_netif_ip_info_t ip_info(esp_netif_t *netif)
+{
+    esp_netif_ip_info_t info = {};
+    esp_netif_get_ip_info(netif, &info);
+    return info;
+}
+
+}  // namespace
+
+esp_err_t init(EventHandler handler, const char *hostname)
+{
+    g_handler = handler;
+    g_ap = esp_netif_create_default_wifi_ap();      /* 192.168.4.1, with DHCP */
+    g_station = esp_netif_create_default_wifi_sta();
+    /* So the router's client list shows which device this is. */
+    esp_netif_set_hostname(g_station, hostname);
+
+    wifi_init_config_t config = WIFI_INIT_CONFIG_DEFAULT();
+    esp_err_t err = esp_wifi_init(&config);
+    if (err == ESP_OK) {
+        /* config_store is the only saved copy of the settings. */
+        err = esp_wifi_set_storage(WIFI_STORAGE_RAM);
+    }
+    if (err == ESP_OK) {
+        err = esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_event, nullptr);
+    }
+    if (err == ESP_OK) {
+        err = esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_event, nullptr);
+    }
+    return err;
+}
+
+std::array<uint8_t, 6> ap_mac()
+{
+    std::array<uint8_t, 6> mac{};
+    ESP_ERROR_CHECK(esp_read_mac(mac.data(), ESP_MAC_WIFI_SOFTAP));
+    return mac;
+}
+
+esp_err_t set_mode(bool ap, bool station)
+{
+    if (!ap && !station) {
+        const esp_err_t err = g_started ? esp_wifi_stop() : ESP_OK;
+        g_started = false;
+        return err;
+    }
+    esp_err_t err = esp_wifi_set_mode(ap && station ? WIFI_MODE_APSTA :
+                                      ap ? WIFI_MODE_AP : WIFI_MODE_STA);
+    if (err == ESP_OK && !g_started) {
+        err = esp_wifi_start();
+        g_started = err == ESP_OK;
+    }
+    return err;
+}
+
+esp_err_t configure_ap(const std::string &ssid, const std::string &password, int channel)
+{
+    wifi_config_t config = {};
+    config.ap.channel = channel;
+    config.ap.max_connection = kMaxClients;
+    config.ap.authmode = WIFI_AUTH_WPA2_PSK;
+    /* The settings limit the lengths to fit these fields. */
+    config.ap.ssid_len = ssid.size();
+    std::memcpy(config.ap.ssid, ssid.data(), ssid.size());
+    std::memcpy(config.ap.password, password.data(), password.size());
+    return esp_wifi_set_config(WIFI_IF_AP, &config);
+}
+
+esp_err_t connect(const std::string &ssid, const std::string &password)
+{
+    wifi_config_t config = {};
+    std::memcpy(config.sta.ssid, ssid.data(), ssid.size());
+    std::memcpy(config.sta.password, password.data(), password.size());
+    /* With a password, refuse an open network that borrows the name. */
+    config.sta.threshold.authmode = password.empty() ? WIFI_AUTH_OPEN : WIFI_AUTH_WPA2_PSK;
+    config.sta.sae_pwe_h2e = WPA3_SAE_PWE_BOTH;
+    config.sta.pmf_cfg.capable = true;
+    config.sta.scan_method = WIFI_ALL_CHANNEL_SCAN;     /* pick the strongest */
+    const esp_err_t err = esp_wifi_set_config(WIFI_IF_STA, &config);
+    return err == ESP_OK ? esp_wifi_connect() : err;
+}
+
+void disconnect()
+{
+    if (g_started) {
+        esp_wifi_disconnect();
+    }
+}
+
+bool ap_has_clients()
+{
+    wifi_sta_list_t list = {};
+    return esp_wifi_ap_get_sta_list(&list) == ESP_OK && list.num > 0;
+}
+
+uint32_t ap_address()
+{
+    return ip_info(g_ap).ip.addr;
+}
+
+std::string station_address()
+{
+    const esp_netif_ip_info_t info = ip_info(g_station);
+    if (info.ip.addr == 0 || !esp_netif_is_netif_up(g_station)) {
+        return {};
+    }
+    char text[16];
+    return esp_ip4addr_ntoa(&info.ip, text, sizeof(text));
+}
+
+}  // namespace net::radio

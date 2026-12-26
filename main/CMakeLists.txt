@@ -3,18 +3,16 @@ idf_component_register(
         "ohr100.cpp"
         "serial_config.cpp"
         "web_server.cpp"
-        "wifi_ap.cpp"
-        "wifi_settings.cpp"
     PRIV_REQUIRES
         config_store
         esp_driver_gpio
         esp_driver_uart
-        esp_event
         esp_http_server
         esp_netif
         esp_psram
-        esp_wifi
         espcoredump
+        lwip
+        network
         nvs_flash
         spi_flash
     INCLUDE_DIRS
