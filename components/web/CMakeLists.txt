@@ -13,11 +13,31 @@ idf_component_register(
         esp_timer
         lwip
         network
-    EMBED_FILES
-        "www/app.js"
-        "www/index.html"
-        "www/portal.html"
-        "www/settings.html"
-        "www/style.css"
-        "www/wifi.html"
 )
+
+# Files served by the web server. Each is minified into the build directory, and
+# that copy is embedded; the files in www/ are left as they are.
+set(web_files
+    app.js
+    index.html
+    portal.html
+    settings.html
+    style.css
+    wifi.html
+)
+
+idf_build_get_property(python PYTHON)
+foreach(file IN LISTS web_files)
+    set(source "${COMPONENT_DIR}/www/${file}")
+    set(minified "${CMAKE_CURRENT_BINARY_DIR}/www/${file}")
+    add_custom_command(
+        OUTPUT "${minified}"
+        COMMAND ${python} "${COMPONENT_DIR}/minify.py" "${source}" "${minified}"
+        DEPENDS "${source}" "${COMPONENT_DIR}/minify.py"
+        VERBATIM
+    )
+    string(MAKE_C_IDENTIFIER "${file}" name)
+    add_custom_target(web_minify_${name} DEPENDS "${minified}")
+    target_add_binary_data(${COMPONENT_LIB} "${minified}" BINARY
+                           DEPENDS web_minify_${name})
+endforeach()

@@ -6,6 +6,14 @@ The UI is the static files in `www/`. They are built into the firmware, so the
 UI and API always match and update together. To add a file, list it in
 `CMakeLists.txt` and in the table in `server.cpp`.
 
+The build minifies each file into the build directory with `minify.py` and embeds
+that copy. The dev container has the tools installed. Elsewhere, install them once
+into ESP-IDF's Python environment (with ESP-IDF activated):
+
+```sh
+python -m pip install -r components/web/requirements.txt
+```
+
 ## REST API
 
 | Request | Does |
