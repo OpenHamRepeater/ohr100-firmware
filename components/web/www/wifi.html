@@ -10,7 +10,13 @@
 <body data-page="wifi">
   <h1>Join Wi-Fi</h1>
   <form id="join">
-    <label>Network name (SSID)<input name="ssid" required maxlength="32"></label>
+    <label>Available networks
+      <select id="networks">
+        <option value="">Select a discovered network...</option>
+      </select>
+    </label>
+    <button id="rescan" type="button">Rescan</button>
+    <label>Network name (SSID)<input name="ssid" required maxlength="32" autocomplete="off"></label>
     <label>Password (leave blank for an open network)
       <input name="password" type="password" maxlength="64" autocomplete="off"></label>
     <button type="submit">Join</button>
