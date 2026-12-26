@@ -3,7 +3,6 @@
 const byId = (id) => document.getElementById(id);
 const say = (text) => { byId("message").textContent = text; };
 
-/* Call the REST API. Resolves to the reply, or throws with a readable message. */
 async function api(path, options) {
   const response = await fetch("/api/v1" + path, options);
   const reply = response.status === 204 ? null : await response.json().catch(() => null);
@@ -13,7 +12,6 @@ async function api(path, options) {
   return reply;
 }
 
-/* Change some settings, e.g. saveConfig({ wifi: { ap_mode: 2 } }). */
 const saveConfig = (modules) => api("/config", {
   method: "PATCH",
   headers: { "Content-Type": "application/json" },
@@ -44,10 +42,35 @@ const pages = {
   async wifi() {
     const form = byId("join");
     const forget = byId("forget");
+    const networks = byId("networks");
+    const rescan = byId("rescan");
+
+    const scan = async () => {
+      rescan.disabled = true;
+      say("Scanning for Wi-Fi networks...");
+      try {
+        const result = await api("/wifi/scan");
+        networks.replaceChildren(new Option("Select a discovered network...", ""));
+        for (const ssid of result.networks) {
+          networks.add(new Option(ssid, ssid));
+        }
+        say(result.networks.length
+          ? "Found " + result.networks.length + " network(s)."
+          : "No networks found. You can enter an SSID manually.");
+      } finally {
+        rescan.disabled = false;
+      }
+    };
+
+    networks.addEventListener("change", () => {
+      if (networks.value) {
+        form.elements.ssid.value = networks.value;
+      }
+    });
+    rescan.addEventListener("click", () => scan().catch((error) => say(error.message)));
 
     onSubmit(form, async () => {
       const ssid = form.elements.ssid.value;
-      /* Read these first: the access point drops shortly after saving. */
       const { ap } = await api("/status");
       const { ap_mode: mode } = await wifiConfig();
       await saveConfig({ wifi: { ssid, password: form.elements.password.value } });
@@ -68,6 +91,7 @@ const pages = {
         .then(() => {
           form.reset();
           form.elements.ssid.value = "";
+          networks.value = "";
           forget.hidden = true;
           say("Network forgotten.");
         })
@@ -77,6 +101,7 @@ const pages = {
     const { ssid } = await wifiConfig();
     form.elements.ssid.value = ssid;
     forget.hidden = ssid === "";
+    await scan().catch((error) => say(error.message));
   },
 
   async settings() {
@@ -85,7 +110,7 @@ const pages = {
       const wifi = { ap_mode: Number(form.elements.ap_mode.value) };
       const password = form.elements.ap_password.value;
       if (password) {
-        wifi.ap_password = password;    /* blank leaves it unchanged */
+        wifi.ap_password = password;
       }
       await saveConfig({ wifi });
       form.elements.ap_password.value = "";
@@ -93,7 +118,6 @@ const pages = {
     });
 
     form.elements.ap_mode.value = (await wifiConfig()).ap_mode;
-    /* Not before, or an unloaded form could overwrite the saved mode. */
     form.querySelector("button").disabled = false;
   },
 };
