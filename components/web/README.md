@@ -1,0 +1,33 @@
+# web
+
+The web UI and the REST API behind it.
+
+The UI is the static files in `www/`. They are built into the firmware, so the
+UI and API always match and update together. To add a file, list it in
+`CMakeLists.txt` and in the table in `server.cpp`.
+
+## REST API
+
+| Request | Does |
+|---|---|
+| `GET /api/v1/status` | version, uptime, access point and network state |
+| `GET /api/v1/config` | all settings, without secrets |
+| `GET /api/v1/config/<module>` | one module's settings |
+| `PATCH /api/v1/config` | change settings; replies 204 |
+
+Settings use the same document as the serial `export` and `import` commands.
+A `PATCH` holds only what changes, `null` resets to the default, and nothing is
+saved if any part is invalid. It needs `Content-Type: application/json`.
+
+```sh
+curl http://<address>/api/v1/config/wifi
+curl -X PATCH -H 'Content-Type: application/json' \
+     -d '{"format":1,"wifi":{"channel":11}}' http://<address>/api/v1/config
+```
+
+Errors are `{"error": "<reason>"}` with a 4xx or 5xx status.
+
+## Authentication (not implemented)
+
+Every API handler goes through `authorize()` in `api.cpp`; add HTTP basic auth
+there. Exporting secrets, for a full backup, should wait until then.

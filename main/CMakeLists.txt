@@ -2,20 +2,17 @@ idf_component_register(
     SRCS
         "ohr100.cpp"
         "serial_config.cpp"
-        "web_server.cpp"
     PRIV_REQUIRES
         #command_nexus
         config_store
         esp_driver_gpio
         esp_driver_uart
-        esp_http_server
-        esp_netif
         esp_psram
         espcoredump
-        lwip
         network
         nvs_flash
         spi_flash
+        web
     INCLUDE_DIRS
         ""
 )

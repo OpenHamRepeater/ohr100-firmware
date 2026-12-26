@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OHR100</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body data-page="settings">
+  <h1>Settings</h1>
+  <form id="settings">
+    <label>Access point
+      <select name="ap_mode">
+        <option value="0">Never on</option>
+        <option value="1">Always on (does not join networks)</option>
+        <option value="2">On when not connected, for 30 minutes</option>
+        <option value="3">On when not connected</option>
+      </select></label>
+    <label>New access point password (blank keeps the current one)
+      <input name="ap_password" type="password" minlength="8" maxlength="63"
+             autocomplete="new-password"></label>
+    <button type="submit" disabled>Save</button>
+  </form>
+  <p>With the access point never on, a failed network connection can only be
+    fixed over serial.</p>
+  <p><a href="/">Home</a></p>
+  <p id="message" role="status"></p>
+</body>
+</html>

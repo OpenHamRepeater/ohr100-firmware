@@ -1,0 +1,10 @@
+body { font-family: sans-serif; max-width: 24em; margin: auto; padding: 1em; }
+input, select {
+  display: block; width: 100%; box-sizing: border-box;
+  margin: .3em 0 1em; padding: .5em;
+}
+a.button, button {
+  display: block; width: 100%; box-sizing: border-box;
+  margin: 1em 0; padding: .8em; text-align: center;
+}
+[hidden] { display: none !important; }

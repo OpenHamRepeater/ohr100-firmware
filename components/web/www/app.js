@@ -1,0 +1,101 @@
+"use strict";
+
+const byId = (id) => document.getElementById(id);
+const say = (text) => { byId("message").textContent = text; };
+
+/* Call the REST API. Resolves to the reply, or throws with a readable message. */
+async function api(path, options) {
+  const response = await fetch("/api/v1" + path, options);
+  const reply = response.status === 204 ? null : await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(reply?.error ?? "Request failed (" + response.status + ")");
+  }
+  return reply;
+}
+
+/* Change some settings, e.g. saveConfig({ wifi: { ap_mode: 2 } }). */
+const saveConfig = (modules) => api("/config", {
+  method: "PATCH",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ format: 1, ...modules }),
+});
+
+const wifiConfig = async () => (await api("/config/wifi")).wifi;
+
+function onSubmit(form, action) {
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    say("Saving...");
+    action().catch((error) => say(error.message));
+  });
+}
+
+const pages = {
+  async home() {
+    const status = await api("/status");
+    byId("name").textContent = status.ap.ssid;
+    byId("network").textContent = status.network.connected
+      ? "Network address: " + status.network.ip
+      : "Not connected to a network.";
+  },
+
+  async portal() {},
+
+  async wifi() {
+    const form = byId("join");
+    const forget = byId("forget");
+
+    onSubmit(form, async () => {
+      const ssid = form.elements.ssid.value;
+      /* Read these first: the access point drops shortly after saving. */
+      const { ap } = await api("/status");
+      const { ap_mode: mode } = await wifiConfig();
+      await saveConfig({ wifi: { ssid, password: form.elements.password.value } });
+      forget.hidden = false;
+      if (mode === 1) {
+        say("Saved, but the access point is set to always on, so the network will " +
+            "not be joined. Change that under Settings.");
+      } else {
+        say("Joining " + ssid + ". The access point will turn off. Look for " +
+            ap.ssid + " in your router's device list to find the address." +
+            (mode === 0 ? "" : " If it cannot connect, the access point returns in " +
+                               "about 30 seconds."));
+      }
+    });
+
+    forget.addEventListener("click", () => {
+      saveConfig({ wifi: { ssid: null, password: null } })
+        .then(() => {
+          form.reset();
+          form.elements.ssid.value = "";
+          forget.hidden = true;
+          say("Network forgotten.");
+        })
+        .catch((error) => say(error.message));
+    });
+
+    const { ssid } = await wifiConfig();
+    form.elements.ssid.value = ssid;
+    forget.hidden = ssid === "";
+  },
+
+  async settings() {
+    const form = byId("settings");
+    onSubmit(form, async () => {
+      const wifi = { ap_mode: Number(form.elements.ap_mode.value) };
+      const password = form.elements.ap_password.value;
+      if (password) {
+        wifi.ap_password = password;    /* blank leaves it unchanged */
+      }
+      await saveConfig({ wifi });
+      form.elements.ap_password.value = "";
+      say("Saved. You may need to reconnect.");
+    });
+
+    form.elements.ap_mode.value = (await wifiConfig()).ap_mode;
+    /* Not before, or an unloaded form could overwrite the saved mode. */
+    form.querySelector("button").disabled = false;
+  },
+};
+
+pages[document.body.dataset.page]().catch((error) => say(error.message));

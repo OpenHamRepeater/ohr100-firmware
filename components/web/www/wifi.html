@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OHR100</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body data-page="wifi">
+  <h1>Join Wi-Fi</h1>
+  <form id="join">
+    <label>Network name (SSID)<input name="ssid" required maxlength="32"></label>
+    <label>Password (leave blank for an open network)
+      <input name="password" type="password" maxlength="64" autocomplete="off"></label>
+    <button type="submit">Join</button>
+  </form>
+  <button id="forget" type="button" hidden>Forget this network</button>
+  <p><a href="/">Home</a></p>
+  <p id="message" role="status"></p>
+</body>
+</html>
