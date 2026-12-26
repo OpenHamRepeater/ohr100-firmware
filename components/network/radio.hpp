@@ -4,6 +4,7 @@
 #include <array>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "esp_err.h"
 
@@ -19,6 +20,7 @@ std::array<uint8_t, 6> ap_mac();
 esp_err_t set_mode(bool ap, bool station);
 esp_err_t configure_ap(const std::string &ssid, const std::string &password, int channel);
 esp_err_t connect(const std::string &ssid, const std::string &password);
+esp_err_t scan_networks(std::vector<std::string> &networks);
 void disconnect();
 
 bool ap_has_clients();
