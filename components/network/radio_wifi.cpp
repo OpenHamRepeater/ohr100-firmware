@@ -1,6 +1,8 @@
 #include "radio.hpp"
 
+#include <algorithm>
 #include <cstring>
+#include <set>
 
 #include "esp_event.h"
 #include "esp_mac.h"
@@ -106,6 +108,58 @@ esp_err_t connect(const std::string &ssid, const std::string &password)
     config.sta.scan_method = WIFI_ALL_CHANNEL_SCAN;     /* pick the strongest */
     const esp_err_t err = esp_wifi_set_config(WIFI_IF_STA, &config);
     return err == ESP_OK ? esp_wifi_connect() : err;
+}
+
+esp_err_t scan_networks(std::vector<std::string> &networks)
+{
+    networks.clear();
+    wifi_mode_t original_mode;
+    esp_err_t err = esp_wifi_get_mode(&original_mode);
+    if (err != ESP_OK) {
+        return err;
+    }
+
+    /* An AP-only captive portal needs STA enabled to perform a scan. */
+    const bool restore_ap_only = original_mode == WIFI_MODE_AP;
+    if (restore_ap_only) {
+        err = esp_wifi_set_mode(WIFI_MODE_APSTA);
+        if (err != ESP_OK) {
+            return err;
+        }
+    }
+
+    wifi_scan_config_t config = {};
+    config.scan_type = WIFI_SCAN_TYPE_ACTIVE;
+    config.show_hidden = false;
+    err = esp_wifi_scan_start(&config, true);
+    if (err == ESP_OK) {
+        uint16_t count = 0;
+        err = esp_wifi_scan_get_ap_num(&count);
+        if (err == ESP_OK && count > 0) {
+            std::vector<wifi_ap_record_t> records(count);
+            err = esp_wifi_scan_get_ap_records(&count, records.data());
+            if (err == ESP_OK) {
+                std::set<std::string> unique;
+                for (uint16_t i = 0; i < count; ++i) {
+                    const size_t length = strnlen(
+                        reinterpret_cast<const char *>(records[i].ssid),
+                        sizeof(records[i].ssid));
+                    if (length > 0) {
+                        unique.emplace(reinterpret_cast<const char *>(records[i].ssid), length);
+                    }
+                }
+                networks.assign(unique.begin(), unique.end());
+            }
+        }
+    }
+
+    if (restore_ap_only) {
+        const esp_err_t restore_err = esp_wifi_set_mode(WIFI_MODE_AP);
+        if (err == ESP_OK) {
+            err = restore_err;
+        }
+    }
+    return err;
 }
 
 void disconnect()
