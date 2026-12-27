@@ -1,0 +1,227 @@
+"""Build the test firmware and drive it in QEMU: serial console, HTTP and DNS."""
+import http.client
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+PROJECT = Path(__file__).parents[2]
+BUILD = PROJECT / "build-test"
+DEVICE_IP = "10.0.2.15"     # what QEMU's DHCP server hands out
+BOOT_TIMEOUT = 30
+
+ANSI = re.compile(r"\x1b\[[0-9;]*m")
+LOG_LINE = re.compile(r"^[EWIDV] \(\d+\) .*\n", re.M)
+
+
+class SetupError(Exception):
+    """The tools needed to run the firmware are not available."""
+
+
+def find_qemu() -> str:
+    found = shutil.which("qemu-system-xtensa")
+    if not found:
+        raise SetupError("qemu-system-xtensa is not on PATH. Install it with\n"
+                         "  python $IDF_PATH/tools/idf_tools.py install qemu-xtensa\n"
+                         "and activate ESP-IDF again.")
+    return found
+
+
+def run(command, **kwargs):
+    result = subprocess.run(command, capture_output=True, text=True, **kwargs)
+    if result.returncode != 0:
+        raise SetupError(f"{' '.join(map(str, command))} failed:\n"
+                         + (result.stdout + result.stderr)[-4000:])
+
+
+def build_firmware() -> tuple[Path, Path]:
+    """Build in build-test/. Returns the flash and eFuse images for QEMU."""
+    idf_path = os.environ.get("IDF_PATH")
+    if not idf_path:
+        raise SetupError("IDF_PATH is not set. Run the tests from an ESP-IDF shell.")
+    run([sys.executable, f"{idf_path}/tools/idf.py",
+         "-B", str(BUILD), f"-DSDKCONFIG={BUILD}/sdkconfig",
+         "-DSDKCONFIG_DEFAULTS=sdkconfig.defaults;tests/qemu/sdkconfig.qemu",
+         "build"], cwd=PROJECT)
+
+    flash = BUILD / "qemu_flash.bin"
+    run([sys.executable, "-m", "esptool", "--chip", "esp32s3", "merge-bin",
+         "-o", str(flash), "--pad-to-size", "16MB", "@flash_args"], cwd=BUILD)
+
+    # The same blank eFuses that "idf.py qemu" uses.
+    sys.path.insert(0, f"{idf_path}/tools")
+    from idf_py_actions.qemu_ext import QEMU_TARGETS
+    efuse = BUILD / "qemu_efuse.bin"
+    efuse.write_bytes(QEMU_TARGETS["esp32s3"].default_efuse)
+    return flash, efuse
+
+
+def free_port(kind=socket.SOCK_STREAM) -> int:
+    with socket.socket(socket.AF_INET, kind) as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+class Response:
+    def __init__(self, status, headers, body):
+        self.status, self.headers, self.body = status, headers, body
+        self.text = body.decode(errors="replace")
+
+    def json(self):
+        return json.loads(self.body)
+
+
+class Device:
+    """One emulated unit. Its flash, and so its settings, survive restart()."""
+
+    def __init__(self, flash: Path, efuse: Path, work_dir: Path):
+        self.flash = work_dir / "flash.bin"
+        shutil.copy(flash, self.flash)     # every device starts factory fresh
+        self.efuse = efuse
+        self._log = bytearray()
+        self._read = 0          # how far expect() has got
+        self._syncs = 0
+        self._process = None
+
+    # --- lifecycle ---
+
+    def start(self):
+        self.http_port = free_port()
+        self.dns_port = free_port(socket.SOCK_DGRAM)
+        self._process = subprocess.Popen(
+            [find_qemu(), "-M", "esp32s3",
+             "-drive", f"file={self.flash},if=mtd,format=raw",
+             "-drive", f"file={self.efuse},if=none,format=raw,id=efuse",
+             "-global", "driver=nvram.esp32s3.efuse,property=drive,value=efuse",
+             "-global", "driver=timer.esp32s3.timg,property=wdt_disable,value=true",
+             "-nic", "user,model=open_eth,"
+                     f"hostfwd=tcp:127.0.0.1:{self.http_port}-:80,"
+                     f"hostfwd=udp:127.0.0.1:{self.dns_port}-:53",
+             "-display", "none", "-monitor", "none", "-serial", "stdio"],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        self._read = len(self._log)
+        self._reader = threading.Thread(target=self._collect, args=(self._process,), daemon=True)
+        self._reader.start()
+        self.expect(r"All tasks started", BOOT_TIMEOUT)
+        self._wait_for_console()
+
+    def stop(self):
+        if self._process:
+            self._process.kill()
+            self._process.wait()
+            self._reader.join(timeout=5)
+            self._process = None
+        # TODO add else which warns that test is stopping an already stopped device
+
+    def restart(self):
+        """Like a power cycle."""
+        time.sleep(0.5)     # let QEMU finish writing the flash image
+        self.stop()
+        self.start()
+
+    # --- serial ---
+
+    def _collect(self, process):
+        while chunk := process.stdout.read1(4096):
+            self._log += chunk
+
+    @property
+    def log(self) -> str:
+        """Everything printed so far, without colour codes."""
+        return ANSI.sub("", self._log.decode(errors="replace").replace("\r", ""))
+
+    def mark(self) -> int:
+        """A position in the log, to search only what comes later."""
+        return len(self.log)
+
+    def expect(self, pattern: str, timeout: float = 10, since: int | None = None) -> re.Match:
+        """Wait for output matching pattern, after the previous match or since a mark."""
+        start = self._read if since is None else since
+        end = time.monotonic() + timeout
+        while True:
+            match = re.compile(pattern).search(self.log, start)
+            if match:
+                self._read = match.end()
+                return match
+            if self._process.poll() is not None:
+                raise AssertionError(f"QEMU exited ({self._process.returncode}) "
+                                     f"while waiting for {pattern!r}")
+            if time.monotonic() > end:
+                raise AssertionError(f"Timed out after {timeout}s waiting for {pattern!r}")
+            time.sleep(0.05)
+
+    def _send(self, text: str):
+        data = text.encode()
+        for i in range(0, len(data), 32):   # the emulated UART has a small FIFO
+            self._process.stdin.write(data[i:i + 32])
+            self._process.stdin.flush()
+            time.sleep(0.01)
+
+    # TODO this assumes the current format of the serial interface; this needs to be updated to use the helthcheck command in the default command mode
+    def _wait_for_console(self):
+        for _ in range(20):
+            since = self.mark()
+            self._send("sync\n")
+            try:
+                self.expect(r"Commands:[^\n]*\n[^\n]*\n", 0.5, since)
+                return
+            except AssertionError:
+                pass
+        raise AssertionError("The serial console did not respond")
+
+    # TODO this assumes the current format of the serial interface; this needs to be updated to the I/O format of command mode
+    def command(self, line: str) -> str:
+        """Run a console command and return what it printed, without log lines."""
+        self._syncs += 1
+        marker = f"#sync{self._syncs}"      # unknown, so it prints the help
+        since = self.mark()
+        self._send(f"{line}\n{marker}\n")
+        self.expect(re.escape(marker) + r"\nCommands:[^\n]*\n[^\n]*\n", 10, since)
+        output = self.log[since:]
+        output = output[:output.index(marker)]
+        output = LOG_LINE.sub("", output)
+        # Drop the console's echo of what was typed.
+        for typed in line.split("\n"):
+            output = output.replace(typed + "\n", "", 1)
+        return output.strip()
+
+    # --- network ---
+
+    def http(self, method, path, body=None, headers=None, host=DEVICE_IP) -> Response:
+        """An HTTP request. body may be bytes, str, or a dict sent as JSON."""
+        headers = dict(headers or {})
+        if isinstance(body, dict):
+            body = json.dumps(body)
+            headers.setdefault("Content-Type", "application/json")
+        connection = http.client.HTTPConnection("127.0.0.1", self.http_port, timeout=10)
+        try:
+            connection.request(method, path, body, {"Host": host, **headers})
+            reply = connection.getresponse()
+            return Response(reply.status, dict(reply.getheaders()), reply.read())
+        finally:
+            connection.close()
+
+    def configure(self, module: str, **values):
+        """Change settings through the REST API."""
+        reply = self.http("PATCH", "/api/v1/config", {"format": 1, module: values})
+        assert reply.status == 204
+        assert reply.text
+
+    def dns_lookup(self, name: str, timeout: float = 2) -> str | None:
+        """Ask the device's DNS server for an A record. None if it stays silent."""
+        query = b"\x12\x34\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00"
+        query += b"".join(bytes([len(part)]) + part.encode() for part in name.split("."))
+        query += b"\x00\x00\x01\x00\x01"
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.settimeout(timeout)
+            s.sendto(query, ("127.0.0.1", self.dns_port))
+            try:
+                return socket.inet_ntoa(s.recv(512)[-4:])
+            except socket.timeout:
+                return None

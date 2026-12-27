@@ -17,7 +17,9 @@
 
 extern "C" void app_main(void)
 {
-    printf("Hello world!\n");
+    // TODO get the build to inject the version into this string
+    // TODO use ESP_LOGI()
+    printf("Starting OpenHamRouter Firmware version TODO\n");
 
     /* NVS holds the configuration and Wi-Fi calibration data. */
     esp_err_t nvs_err = nvs_flash_init();
@@ -31,4 +33,7 @@ extern "C" void app_main(void)
     ESP_ERROR_CHECK(net::start());
     ESP_ERROR_CHECK(web::start());
     ESP_ERROR_CHECK(serial::start());
+
+    // TODO use ESP_LOGI()
+    printf("All tasks started");
 }

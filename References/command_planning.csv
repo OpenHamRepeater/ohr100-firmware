@@ -20,3 +20,4 @@ control,,set invert prefix,prefix DTMF digit,-,"Sets which character (0-9,A-D) i
 id,,set ID method,"1: CW, 2: voice synth, 3: recording",port # (or self if unset),Sets what method of identification is used,1,Gets the ID method
 auth,,set login idle timeout,time in 10s,port # (or self if unset),Sets how long an interface must have no commands run before automatically logging out the user,3,Gets the timeout
 cli,,Switch serial console to CLI mode,-,-,"Switches the serial console to the CLI mode. Use ""exit"" to switch back to command mode",,-
+status,100,Healthcheck,-,-,"Returns ""Controller Active"" to show that the controller is working and accepting commands",-,-

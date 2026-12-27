@@ -8,4 +8,8 @@ dependencies.lock
 
 sdkconfig
 sdkconfig.old
+
+# build dir for tests
 build-test
+
+__pycache__/
