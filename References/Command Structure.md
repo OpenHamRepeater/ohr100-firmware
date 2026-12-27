@@ -13,7 +13,7 @@
 - Action: a command or CLI call from an Interface
 - Handler: a function in a command class which is called by the nexus when it recieves an action
 - Nexus: the controller which interfaces pass actions. components register commands with it and the nexus will pass actions to the Handler if allowed (see [Auth details](#auth))
-- Interface: A radio port or serial console; an access method which supports running commands via DTMF or text
+- Interface: A radio port or serial console; an access method which supports running commands via DTMF or text. Radio ports are interfaces 1-3, UART is 4 and Telnet is 5-9
 - Radio Port: the ports connecting radios to the controller. These have control signals as well as audio in and out. The port also provides a DTMF decoder which is used as an Interface.
 - Command Mode: simple, digit-only interaction mode. This mode is fully compatible with DTMF and only uses digits available in DTMF.
 - CLI Mode: an interactive, text-based control mode. This can only be used by interfaces which support full ASCII text (serial console, telnet). All interfaces start in Command mode and can enter CLI Mode via a command
@@ -40,28 +40,30 @@ Since these are only 0-9 and A-D, every command/action needs to have an identifi
 
 ### Command Structure
 
-Commands with have a command ID, and optional arguments.
-Commands can optionally have an "inverted" action which can be done by prefixing the command ID with 0. Therefore, zero-padded command ID are not allowed. Most of the time, a setter command like "set callsign" will have an inverted command of "get callsign".
+Commands have a 3-digit command ID (`001`-`999`, zero-padded) and optional arguments. Getters and setters have separate command IDs. Config IDs are 3 digits, user IDs are 2 digits and passwords are digits only.
+
+A command that acts on an interface can take one extra trailing digit, the interface ID. If it is omitted, the calling interface is used. Arguments before it have a fixed length.
+
+Spaces are ignored in command mode on the serial console.
 
 ### Letter Lookup Table
 
-Some commands (like setting the callsign) need to use the full alphabet instead of just the 0-9, A-D that DTMF supports.
-If using the basic serial interface, you can just pass the correct letter and it will be converted to the correct format.
+Some commands (like setting the callsign) need letters. Send each character as its two-digit ASCII code, on DTMF and in serial command mode alike. Only codes 32-99 can be sent. Passwords and numbers are sent as plain digits.
 
-This table shows the value to use for each letter and number. It is just (uppercase) ASCII for the letters and numbers.
+This table shows the codes for digits and uppercase letters.
 
 | Letter/Number | Value |
 | --- | --- |
-| 0 | 40 |
-| 1 | 41 |
-| 2 | 42 |
-| 3 | 43 |
-| 4 | 44 |
-| 5 | 45 |
-| 6 | 46 |
-| 7 | 47 |
-| 8 | 48 |
-| 9 | 49 |
+| 0 | 48 |
+| 1 | 49 |
+| 2 | 50 |
+| 3 | 51 |
+| 4 | 52 |
+| 5 | 53 |
+| 6 | 54 |
+| 7 | 55 |
+| 8 | 56 |
+| 9 | 57 |
 | A | 65 |
 | B | 66 |
 | C | 67 |

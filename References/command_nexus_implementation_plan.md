@@ -8,7 +8,7 @@ The design goals are to:
 
 - Give all command sources a consistent command-dispatch path.
 - Keep interface input handling separate from command execution.
-- Serialize command execution through one shared queue.
+- Serialize command execution between interfaces with one shared mutex.
 - Let components own their commands and configuration registrations.
 - Centralize authorization in the Auth component.
 - Return consistent structured results to text and audio interfaces.
@@ -21,18 +21,24 @@ This plan does not define the detailed CLI command vocabulary or syntax beyond t
 | Area | Decision |
 |---|---|
 | Command IDs | Numeric IDs, represented as three decimal characters in command mode; valid ordinary IDs are in the range `001`–`999`. `000` is reserved for Auth's wildcard/special use and is not registered as an ordinary command. |
-| Command parsing | In command mode, Nexus consumes the first three characters as the command ID and passes the remaining input to the handler as its argument string. |
+| Command parsing | In command mode, spaces are stripped from text-interface input, the first three digits are the command ID and the rest is the argument string. |
+| Argument encoding | Identical on every interface. Text such as a callsign is sent as two-digit ASCII codes (`32`-`99`). |
+| ID widths | Command and config IDs are 3 digits. User IDs are 2 digits. |
+| Passwords | Digits only, on every interface and access method. |
+| Target interface | An optional single trailing digit, detected by argument length. |
 | Get/set commands | Getters and setters are separate command IDs. Command inversion is out of scope. |
 | Command registration | Components register command handlers with Nexus. Components can also register simple configuration items for Nexus's built-in simple-config handler. |
 | Handler interface | The first handler argument is `interface_id`. A port-specific handler can derive its radio port from it; a general handler can ignore it. |
-| Authorization | Auth owns users, sessions, permissions, login/logout, and authorization decisions. Nexus checks command permission before submitting a command to the queue. The simple-config handler also checks the config ID permission. |
+| Authorization | Auth owns users, sessions, permissions, login/logout, and authorization decisions. Nexus checks permission while holding the execution mutex. |
 | Permission model | Each user ID maps to a list of allowed command IDs and a list of allowed config IDs. |
-| Execution | Each interface has its own Nexus instance. All Nexus instances submit work to one shared FIFO command queue and one execution worker. |
-| Queue full | Reject the new command with a `BUSY` result. Never silently discard it. |
-| Login/logout ordering | Login and logout are ordinary FIFO commands submitted at the back of the queue. The possible authorization race described in Section 8 is accepted. |
-| Radio interface IDs | `1`–`3`, corresponding to the three radio ports. These are DTMF-only and use audio output. |
+| Execution | Each interface runs its own commands in its own task. One shared mutex prevents interfaces from running commands at the same time. There is no shared command queue. |
+| Mutex busy | If a new command cannot get the mutex within a timeout, return `BUSY`. Never silently discard it. |
+| Login/logout | Run immediately, like any other command. |
+| Macros | Permission to run a macro grants the commands inside it. |
+| Web API | Uses the same users, passwords and permissions as other interfaces. |
+| Radio interface IDs | `1`-`3`, corresponding to the three radio ports. These are DTMF-only and use audio output. |
 | UART interface ID | `4`. This is text-based and can support CLI mode. |
-| Telnet interface IDs | `5` and higher, one ID per configured Telnet port/session slot. These are text-based and can support CLI mode. |
+| Telnet interface IDs | `5`-`9`, one per configured Telnet port/session slot. This is text-based and can support CLI mode. |
 | Interface classification | IDs `<= 3` are radio/DTMF/audio interfaces. IDs `> 3` are text interfaces. Use helper functions rather than scattering literal comparisons. |
 | DTMF command completion | The radio/DTMF side submits a complete command to Nexus when COS is released or DTMF `D` is received as end-of-line. |
 | Text command completion | A newline ends a command. Accept CR, LF, and CR/LF. |
@@ -41,34 +47,28 @@ This plan does not define the detailed CLI command vocabulary or syntax beyond t
 | Telnet configuration | Provide a configured interface count and starting TCP port. Enforce a compile-time maximum. Map ports and interface IDs sequentially. |
 | Telnet connection count | Each configured TCP port accepts at most one active connection. Reducing the configured count closes connections for the removed interfaces. |
 | Telnet security | Telnet is unencrypted and must only be enabled on a trusted LAN or VPN. |
-| Config item security | Remove the `secret` flag. Access to configuration values is controlled through Auth permissions. |
+| Config item security | Remove the `secret` flag now, before web authentication exists. No real secrets are used until security is ready. |
 
 ## 3. High-level architecture
 
 ```text
- Radio port 1 ── DTMF input/completion ── Nexus instance (interface 1) ─┐
- Radio port 2 ── DTMF input/completion ── Nexus instance (interface 2) ─┤
- Radio port 3 ── DTMF input/completion ── Nexus instance (interface 3) ─┤
- UART console ── line input ───────────── Nexus instance (interface 4) ─┤
- Telnet port(s) ── line input ─────────── Nexus instance (interface 5+) ─┘
-                                                                         │
-                                        Shared command registry ────────┤
-                                        Auth authorization checks ──────┤
-                                                                         ▼
-                                                            Shared FIFO queue
-                                                                         │
-                                                               Queue worker
-                                                                         │
-                                                        Registered component handler
-                                                                         │
-                                                               CommandResult
-                                                                         │
-                                                      Response routed to source interface
+ Radio ports 1-3 ── DTMF completion ── command task ── Nexus instance ─┐
+ UART ───────────── line input ─────── command task ── Nexus instance ─┤
+ Telnet 5-9 ─────── line input ─────── command task ── Nexus instance ─┤
+                                                                       ▼
+                                              Shared execution mutex
+                                                parse and look up
+                                                Auth check
+                                                component handler
+                                              release mutex
+                                                                       │
+                                        CommandResult returned to the same task,
+                                        which writes text or plays audio
 ```
 
-Each Nexus instance owns the state for its interface, including its current mode and transport/session association. The command registry and execution queue are shared. The queue worker executes one command at a time, so commands from different interfaces cannot execute concurrently and conflict over shared firmware state.
+Each Nexus instance owns the state for its interface, including its mode and session. The command registry and execution mutex are shared.
 
-The input/transport code is responsible for collecting a complete command line or DTMF command. Nexus is responsible for parsing, authorization, queue admission, and command-mode/CLI-mode dispatch. Component handlers perform the requested operation and return a result; they should not write directly to UART, sockets, or radio audio outputs.
+Input code collects a complete command. Nexus parses, authorizes and dispatches it. Handlers perform the operation and return a result. They do not write to UART, sockets or radio audio.
 
 ## 4. Core types and result handling
 
@@ -82,9 +82,7 @@ constexpr CommandId kAuthWildcardCommandId = 0;
 constexpr CommandId kMaxCommandId = 999;
 ```
 
-Validate IDs at registration time and when parsing input. Ordinary command registrations must use IDs `1` through `999`; `000` remains reserved for Auth's special/wildcard semantics. The wire/text command-mode representation is exactly three decimal characters, including leading zeroes.
-
-Configuration IDs are a separate identifier namespace. Do not impose the three-character command-ID limit on config IDs unless the existing configuration-store type or a later protocol decision requires it.
+Validate IDs at registration time and when parsing input. Config IDs are also exactly three decimal digits (`001`-`999`), in a separate namespace from command IDs. User IDs are two digits (`00` is `nobody`, `01` is `admin`). Ordinary command registrations must use IDs `1` through `999`; `000` remains reserved for Auth's special/wildcard semantics. The wire/text command-mode representation is exactly three decimal characters, including leading zeroes.
 
 ### 4.2 CommandResult
 
@@ -101,7 +99,7 @@ Use `errorCode == 0` for success and nonzero values for generic error categories
 
 Initial error categories should include at least:
 
-- `BUSY`: shared command queue is full.
+- `BUSY`: the execution mutex could not be taken in time.
 - `UNKNOWN_COMMAND`: command ID is not registered.
 - `NOT_AUTHORIZED`: Auth denies the command or config access.
 - `INVALID_ARGUMENT`: arguments do not satisfy the command's requirements.
@@ -112,7 +110,7 @@ The exact numeric assignments should be centralized and documented. Component ha
 
 For text interfaces, display the message. For radio/audio interfaces, use the error code to select a generic prerecorded or voice-synthesized response. The message can also be retained in logs for diagnosis. Do not require radio interfaces to speak the detailed text message.
 
-Queue admission failures such as `BUSY` occur before a worker executes the command. Nexus must still produce and route a normal `CommandResult` for them.
+`BUSY` occurs before a handler runs. Nexus must still return a normal `CommandResult` for it.
 
 ## 5. Registration and dispatch model
 
@@ -122,7 +120,7 @@ Each component registers its commands and any simple configuration items during 
 
 A component can register:
 
-1. Numeric command IDs with their handler functions and any required metadata.
+1. Numeric command IDs with their handler functions, argument widths and any required metadata.
 2. Simple single-value `cfg::Item` definitions that Nexus can expose through its built-in simple-config getter/setter handlers.
 3. Optional textual command prefixes for CLI mode, with a handler that receives the interface ID and the remainder of the input.
 
@@ -138,25 +136,36 @@ Handlers return `CommandResult`. They must not directly send output over the ori
 
 ### 5.3 Command-mode parsing
 
-In command mode:
+1. Remove line terminators. On text interfaces, also strip all spaces.
+2. Require at least three digits and parse the first three as the `CommandId`.
+3. Take the execution mutex (Section 8).
+4. Look up the handler and ask Auth whether the current user may run the command.
+5. Run the handler with the interface ID and the remaining argument string.
+6. Release the mutex, then deliver the result.
 
-1. Nexus requires at least three characters.
-2. The first three characters must all be decimal digits.
-3. Nexus parses those three characters as the `CommandId`.
-4. Nexus looks up the registered handler.
-5. The remaining input is passed to the handler as the argument string.
-6. Nexus asks Auth whether the interface's current user may execute the command.
-7. Only an authorized command is submitted to the shared queue.
+Command mode is the same on every interface. Text such as a callsign is sent as two-digit ASCII codes, so only codes `32`-`99` can be sent (no `d`-`z` or higher). Alpha characters should be sent using capital letters. Numbers and passwords are literal digits and are not ASCII encoded. Handlers use one shared helper to decode text fields.
 
-Remove transport line terminators before parsing. Preserve the command's argument content rather than applying command-specific parsing in Nexus. Each handler owns interpretation and validation of its arguments.
+Reject malformed and unregistered IDs with generic error codes and useful messages. Reserved IDs `000` and `001` must never dispatch to an ordinary handler.
 
-Reject malformed IDs and unregistered IDs with appropriate generic error codes and useful text messages. The exact response for reserved ID `000` is handled by the Auth-specific design; it must not accidentally dispatch to an ordinary component handler.
+#### Optional target interface
+
+A command that acts on an interface takes an optional single digit as its **last** argument. All arguments before it must have a fixed, zero-padded total length `L`:
+
+| Argument length | Target |
+|---|---|
+| `L` | The calling interface |
+| `L + 1` | The interface given by the last digit |
+| Anything else | `INVALID_ARGUMENT` |
+
+For example, if courtesy tone frequency is 4 digits, `0800` targets the caller and `08002` targets radio port 2. Commands with variable-length arguments (callsign, password, macro step) cannot take this optional digit.
+
+A command that only applies to radio ports returns `INVALID_ARGUMENT` if the target is not `1`-`3`, including when a UART or Telnet user omits it.
 
 ### 5.4 Simple-config handler
 
-Nexus owns generic simple-config getter and setter handlers, each with its own command ID. The config ID is supplied as an argument to identify the registered setting. The getter reads one registered value; the setter parses the value and delegates validation and storage to `cfg::Store`.
+Nexus owns generic simple-config getter and setter handlers, each with its own command ID. The config ID is supplied as an argument to identify the registered setting. The getter reads one registered value; the setter takes the 3-digit config ID followed by the value, parses the value and delegates validation and storage to `cfg::Store`.
 
-A config item is eligible for simple-config handling only when a component explicitly registers it and it represents a supported single-value setting. Complex operations remain component-owned commands.
+Integer and boolean values are literal digits. String values are two-digit ASCII codes. A config item is eligible for simple-config handling only when a component explicitly registers it and it represents a supported single-value setting. Complex operations remain component-owned commands.
 
 The Nexus simple-config handlers must:
 
@@ -175,7 +184,9 @@ Read/write authorization is deliberately composed from both command and config p
 
 This means a user must be allowed to use both the simple-config getter and setter commands, as well as the config ID, to read and write that value. If only getter permission plus config permission is granted, the user can read but not write.
 
-The `secret` property/flag should be removed from config-item definitions and all logic that depends on it. Authorization becomes the control for disclosure and modification.
+The `secret` property/flag is removed from config-item definitions and all logic that depends on it, including `export-secrets`. Authorization becomes the control for disclosure and modification. This happens before web authentication exists, so no real secrets may be stored until it is in place. Update or replace `test_secrets_cannot_be_read`.
+
+Wi-Fi settings cannot be set in command mode. Give all `wifi` items a `dtmf_id` of `0`; they are set through CLI mode or the web API.
 
 ### 5.5 CLI text-prefix registration
 
@@ -190,7 +201,7 @@ Only text interfaces (IDs greater than 3) can enter CLI mode. Radio interfaces r
 The Auth component owns:
 
 - User IDs and account records.
-- Authentication credentials and login/logout behavior.
+- Authentication credentials (digit-only passwords) and login/logout behavior.
 - Per-interface authenticated session state.
 - Login inactivity timeout and session expiration.
 - User creation and permission-management commands.
@@ -205,7 +216,7 @@ user_id -> {
 }
 ```
 
-Nexus calls Auth before queueing a command. For a normal command, Auth checks the command ID for the user/session associated with the interface. For simple-config operations, Nexus additionally asks Auth to check the config ID and the relevant getter/setter command IDs.
+Nexus calls Auth, with the mutex held, before running a command. For a normal command, Auth checks the command ID for the user/session associated with the interface. For simple-config operations, Nexus additionally asks Auth to check the config ID and the relevant getter/setter command IDs.
 
 The Auth component should expose a small, explicit API for:
 
@@ -215,20 +226,25 @@ The Auth component should expose a small, explicit API for:
 - Performing login/logout and updating the interface session.
 - Applying login inactivity timeout.
 
-Keep authorization policy inside Auth rather than duplicating user/permission logic in Nexus or feature components. Nexus is the enforcement point that invokes Auth before queue admission.
+Keep authorization policy inside Auth rather than duplicating user/permission logic in Nexus or feature components. Nexus is the enforcement point that invokes Auth before running a handler.
 
-### 6.1 Accepted login/logout race condition
+### 6.1 Login, logout and session consistency
 
-Login and logout will be treated as ordinary commands. They are checked for authorization at command acceptance and appended to the back of the shared FIFO queue, like other commands. There will be no special front-of-queue insertion, priority queue, or per-interface admission barrier.
+Login and logout run immediately, like other commands. The permission check and the handler run under the same mutex hold, so the user cannot change between them. Check session expiry at the same point.
 
-This accepts the following race:
+### 6.2 Macros
 
-- A privileged command received immediately after a login command may be denied because the login handler has not run yet and Auth still sees the interface as unauthenticated.
-- A privileged command received immediately after a logout command may still be accepted because the logout handler has not run yet and Auth still sees the previous session as authenticated.
+- A user needs permission for the macro only. The commands inside it are not checked, so a macro can grant access to commands the user could not otherwise run, with other commands around them for validation or protection.
+- Permission to create, edit and clear macros is controlled by the permission system like any other command. Anyone who has it can grant themselves any command through a macro, so the end user must give it only to administrators.
+- A failed step stops the macro, so validation steps protect the steps after them.
+- Steps run inline under the mutex already held. They do not take it again.
+- Copy the steps before starting, so an edit cannot change a running macro.
+- Limit nesting depth to stop recursion.
+- Macros are created at runtime, so the registry must allow adding and removing macro IDs while running. A macro cannot replace a built-in command.
 
-This behavior is explicitly accepted for the initial implementation. Document it in the Auth/Nexus code and tests so it is not mistaken for a queue-ordering bug. The FIFO queue still preserves execution order for commands that are admitted; it does not make Auth's pre-queue checks observe the effects of earlier queued commands.
+### 6.3 Web API
 
-Macro functionality must respect the same authorization model. Macro definitions should be validated so the commands they contain are allowed for the macro's intended users, as part of macro creation/update or equivalent policy enforcement. Do not use macro execution as a way to bypass command permissions.
+The web API requires a username and password from the same user store as every other interface. Exports include only config IDs the user may access, and changes require write permission for each. Web writes take the execution mutex.
 
 ## 7. Interface model and command completion
 
@@ -242,11 +258,11 @@ Use these fixed assignments:
 | `2` | Radio port 2; DTMF input and audio output |
 | `3` | Radio port 3; DTMF input and audio output |
 | `4` | UART console; text input/output |
-| `5+` | Telnet interface slots; text input/output |
+| `5`-`9` | Telnet interface slots; text input/output |
 
 Provide helper functions such as `is_radio_interface(id)` and `is_text_interface(id)`. Use a centralized mapping/helper to derive a radio port from IDs `1`–`3` rather than scattering arithmetic and numeric comparisons throughout the code.
 
-Each interface has its own Nexus instance and per-interface state. The command registry and queue remain shared.
+Each interface has its own Nexus instance and per-interface state. The command registry and execution mutex remain shared.
 
 ### 7.2 DTMF input and completion
 
@@ -257,11 +273,7 @@ The radio/DTMF input layer collects a command and decides when it is complete. I
 
 Nexus should not implement a second command-specific timeout or guess whether a DTMF command is complete. The radio/DTMF layer owns that decision.
 
-The text-to-DTMF character convention uses ASCII decimal values, represented with two decimal digits per character for the agreed DTMF character set. Numeric characters are encoded using their ASCII values too; for example, the character `1` is ASCII decimal `49`, not the literal DTMF digit `1`. An uppercase callsign example such as `W1ABC` is encoded as `87 49 65 66 67`.
-
-**Encoding constraint to verify during implementation:** two decimal digits represent only ASCII values `00`–`99`. Uppercase A–Z, digits, and other characters in that range fit; lowercase ASCII characters with values above `99` do not. The DTMF protocol should either explicitly restrict accepted characters to the two-digit range or be extended (for example, to a fixed three-digit encoding) before claiming to support all printable ASCII. Do not silently truncate or ambiguously decode values above `99`.
-
-DTMF `D` is reserved as the end-of-line marker and is not an ordinary encoded character in the input framing.
+Text is encoded as two-digit ASCII codes (Section 5.3). Digits are `48`-`57` and uppercase letters `65`-`90`, so `W1ABC` is `87 49 65 66 67` (spaces for readability only). DTMF `D` is reserved as the end-of-line marker.
 
 ### 7.3 Text input and completion
 
@@ -273,42 +285,35 @@ Each text interface has a bounded input buffer. Define and validate a maximum co
 
 All interfaces start in command mode. The Nexus command set includes a command to switch an eligible text interface to CLI mode. The command itself is invoked through ordinary command mode, and Nexus changes only the mode of the requesting interface after successful execution.
 
-Radio interfaces (`1`–`3`) cannot switch to CLI mode. UART (`4`) and Telnet (`5+`) can. CLI mode uses registered textual prefixes; switching back to command mode should also be supported so users can return to DTMF-compatible command syntax.
+Radio interfaces (`1`-`3`) cannot switch to CLI mode. UART (`4`) and Telnet (`5`-`9`) can. CLI mode uses registered textual prefixes; switching back to command mode should also be supported so users can return to DTMF-compatible command syntax.
 
 The detailed CLI command set and behavior remain outside this plan.
 
-## 8. Shared command queue and execution
+## 8. Execution mutex
 
-All per-interface Nexus instances submit accepted commands to one bounded, shared FIFO queue. A single worker consumes the queue and executes handlers serially.
+Each interface runs commands in its own task. A shared mutex ensures only one interface runs a command at a time.
 
-Each queued item should own a copy of all data needed for execution, including:
+- Lock once, at the top level. Internal calls, such as macro steps, use a path that assumes the lock is held.
+- Do no transport or audio I/O while holding the lock. Collect the whole line or import first, then lock, run, unlock and send the result.
+- Starting a command waits for a limited time, then returns `BUSY`.
+- DTMF commands must not run on the audio task. Each radio port has a command task with a small bounded input buffer.
+- Each interface finishes one command before reading the next.
+- Keep handlers short. Size each command task's stack for the handlers it runs.
 
-- Interface ID.
-- Command ID or resolved text-handler identity.
-- Argument/input string.
-- Originating user/session identity or a safe session reference.
-- A connection/session generation token where applicable, so a late response cannot be sent to a newer Telnet connection that reused the same interface slot.
+### 8.1 Sleep
 
-Do not enqueue `string_view` or pointers into transport receive buffers whose lifetime ends before command execution.
-
-Queue behavior:
-
-- FIFO order is based on successful enqueue order across all interfaces.
-- The queue worker executes one command at a time.
-- If the queue is full, reject the incoming command immediately with `BUSY` and a useful message.
-- Never silently drop commands.
-- Do not block audio/DTMF real-time processing while waiting for queue space.
-- Keep handlers reasonably short. Long operations should use an asynchronous/job or state-machine design rather than monopolizing the shared worker for an extended period.
-
-The queue should have a compile-time or otherwise bounded capacity appropriate to available memory. Its capacity and stack/priority settings should be documented and verified on target hardware.
-
-Command responses are routed back to the originating interface. For Telnet, validate the session-generation token before writing the response, because the client may have disconnected while the command was executing.
+- `sleep` releases the mutex, delays, then takes it again before continuing.
+- A build-time (Kconfig) threshold sets the shortest delay that releases the mutex. Start at 50 ms and tune on hardware.
+- Track the total delay since the last release, and release when it reaches the threshold, so many short sleeps cannot hold the lock indefinitely.
+- Taking the mutex again has no timeout, so a half-finished macro is never abandoned as `BUSY`.
+- Other interfaces can run between steps, so a macro is not atomic across a releasing sleep.
+- Short delays must really delay. At a 100 Hz tick, `pdMS_TO_TICKS(1)` is zero, so use a finer timer or round up.
 
 ## 9. UART and Telnet transports
 
 ### 9.1 UART
 
-The UART console is interface `4`. Refactor the existing serial command handling so the UART code is a transport/line collector, not a second independent command parser or command executor. It should forward completed lines to its Nexus instance and display returned text results.
+The UART console is interface `4`. Refactor the existing serial command handling so the UART code is a transport/line collector, not a second independent command parser or command executor. It should pass completed lines to its Nexus instance and display returned text results. `wifi set` commands must be available in CLI mode before the old `set` path is removed.
 
 ### 9.2 Telnet
 
@@ -317,7 +322,7 @@ Provide configuration for:
 - `telnet_interface_count`, default `0`.
 - `telnet_start_port`, the first TCP port to use.
 
-Define a compile-time `MAX_TELNET_INTERFACES` based on ESP memory, socket limits, and other firmware services. Validate the configured count against this maximum.
+Define a compile-time `MAX_TELNET_INTERFACES`, at most `5` so interface IDs stay one digit, based on ESP memory, socket limits, and other firmware services. Validate the configured count against this maximum.
 
 For a configured count `N`, assign:
 
@@ -343,11 +348,9 @@ components/
       command_types.hpp
       command_registration.hpp
       command_registry.hpp
-      command_queue.hpp
       command_nexus.hpp
       interface_id.hpp
     command_registry.cpp
-    command_queue.cpp
     command_nexus.cpp
     dtmf_parser.cpp
     text_parser.cpp
@@ -387,8 +390,8 @@ Initialize the system in an order that ensures registrations exist before interf
 3. Initialize the shared command registry and register Nexus-owned commands (including simple-config get/set and command/CLI mode switching).
 4. Initialize feature components and let each register its command handlers and simple config items.
 5. Validate the complete registry: command IDs in range, no duplicate IDs, valid handlers, valid/unique config IDs, no conflicting CLI prefixes, and no invalid registration references.
-6. Start the shared command queue worker.
-7. Start UART console interface `4` and connect radio ports `1`–`3` to their Nexus instances.
+6. Create the shared execution mutex.
+7. Start UART console interface `4` and connect radio ports `1`-`3` to their Nexus instances.
 8. Start Telnet listeners according to the configured count and starting port. With the default count of zero, no Telnet listener is started.
 
 Registration should happen once during system initialization, not as a side effect of starting a feature such as a Wi-Fi access point. In particular, separate Wi-Fi setting registration from `wifi::start_ap()` if that function currently performs registration.
@@ -403,6 +406,7 @@ Refactor `main/serial_config.cpp` and `main/serial_config.hpp` so the old standa
 
 - UART transport and line collection in `serial_console`.
 - Shared parsing, registry lookup, authorization, and dispatch in `command_nexus`.
+- Wi-Fi settings as CLI-mode commands in the network component.
 - Configuration reads/writes in Nexus's simple-config handler backed by `config_store`.
 - Component-specific commands in the owning feature components.
 
@@ -410,13 +414,13 @@ Preserve existing useful configuration import/export behavior. If import/export 
 
 ### 12.2 Existing config registrations
 
-Review `cfg::Item`, including its existing `dtmf_id` field. Separate the stable config identity from command identity. Simple-config get/set should use their own generic command IDs and a config ID argument; do not treat every config item's ID as a command ID.
+Review `cfg::Item`, including its existing `dtmf_id` field. Separate the stable config identity from command identity. Config IDs must be three digits; `dtmf_id` can serve as the config ID, with `0` meaning not available in command mode. Simple-config get/set should use their own generic command IDs and a config ID argument; do not treat every config item's ID as a command ID.
 
-Remove the `secret` flag and all secret-specific code paths after permission checks are implemented and tested.
+Remove the `secret` flag and all secret-specific code paths during config integration, without waiting for web authentication.
 
 ### 12.3 Wi-Fi settings
 
-Move Wi-Fi config item registration out of AP startup and into component initialization. Preserve the existing validation and persistence behavior in `config_store`. Register Wi-Fi settings with the Nexus simple-config mechanism only if they are simple single-value settings; retain custom component commands for more complex operations.
+Move Wi-Fi config item registration out of AP startup and into component initialization. Preserve the existing validation and persistence behavior in `config_store`. Do not register Wi-Fi settings with the simple-config handler. Provide CLI-mode commands for them.
 
 ### 12.4 Planned feature commands
 
@@ -449,27 +453,25 @@ Implement unit tests for the independent pieces and integration tests for the co
 - Verify registered CLI prefixes, longest-prefix matching, duplicate/conflict detection, and remainder extraction.
 - Verify line-ending normalization for CR, LF, and CR/LF.
 - Verify DTMF command completion on COS release and DTMF `D`.
-- Verify the DTMF character-set/ASCII two-digit boundary and reject unsupported values rather than truncating them.
+- Verify two-digit ASCII decoding and reject unsupported values rather than truncating them.
+- Verify space stripping and optional-interface lengths `L`, `L + 1` and others.
 
-### 13.2 Authorization tests
+### 13.2 Authorization and macro tests
 
-- Authorized command accepted and queued.
-- Unauthorized command rejected before queue admission.
-- Config read requires getter command permission and config ID permission.
-- Config write requires getter command permission, setter command permission, and config ID permission.
-- Missing user, expired session, unknown config ID, and insufficient permission produce the expected generic error code and specific message.
-- Login/logout execute as ordinary FIFO commands and update session state when their handlers run.
-- Reproduce and document the accepted race: a command immediately after queued login can be rejected; a command immediately after queued logout can be accepted using the prior session.
-- Ensure macro definition/execution cannot bypass the intended command permission policy.
+- Authorized commands run; unauthorized commands do not reach the handler.
+- Config read and write require the permissions in Section 5.4.
+- Missing user, expired session, unknown config ID and insufficient permission produce the expected error.
+- A command sent right after login or logout sees the new session.
+- A user with only macro permission can run the macro but not its commands directly.
+- A failed step stops the macro, and recursion is limited.
 
-### 13.3 Queue and response tests
+### 13.3 Mutex and response tests
 
-- Commands from multiple Nexus instances execute serially in shared FIFO enqueue order.
-- A full queue rejects the new command with `BUSY` and does not drop an already queued command.
-- Queued arguments are independent of the transport receive buffer lifetime.
-- A command result returns to its originating interface.
-- A late response for a disconnected/replaced Telnet session is not written to the replacement session.
-- A long-running command does not permanently block unrelated short commands; use the agreed asynchronous pattern where needed.
+- Commands from different interfaces never run at the same time.
+- A command that cannot get the mutex in time returns `BUSY`.
+- Sleeps below and above the threshold, including accumulated short sleeps, release correctly.
+- A macro resumes after sleeping even if another command holds the mutex for longer than the `BUSY` timeout.
+- The mutex is not held while a result is being sent.
 
 ### 13.4 Interface and Telnet tests
 
@@ -483,6 +485,7 @@ Implement unit tests for the independent pieces and integration tests for the co
 - Each Telnet port accepts only one active client.
 - Increasing count starts additional listeners.
 - Decreasing count closes removed clients/listeners.
+- A late response is not written to a replacement Telnet session.
 - Invalid count, port overflow, and port conflicts are rejected.
 
 ### 13.5 Hardware and system tests
@@ -490,74 +493,26 @@ Implement unit tests for the independent pieces and integration tests for the co
 On target hardware, verify:
 
 - Maximum supported Telnet count does not exhaust heap, sockets, or task resources.
-- Queue capacity, task stack, and worker priority are safe under expected command traffic.
-- Audio/DTMF processing remains responsive while commands are queued or executed.
+- Command task stacks and priorities and the mutex timeout are safe under expected command traffic.
+- Audio/DTMF processing remains responsive while commands are waiting or executing.
 - UART and Telnet remain responsive during normal command activity.
 - Configuration changes persist and recover correctly after restart.
 - Wi-Fi startup and configuration registration occur in the intended order.
 
 ## 14. Implementation phases
 
-### Phase 1: Core command types and registry
+Implementation starts after the design discussions are finished.
 
-- Define interface IDs/helpers, command IDs, registration structures, and `CommandResult`/error codes.
-- Implement command and CLI-prefix registries.
-- Add startup validation for IDs, handlers, config registrations, and prefix conflicts.
-- Add unit tests for registration and parsing.
-
-### Phase 2: Shared queue and Nexus dispatch
-
-- Implement the bounded FIFO queue and single worker.
-- Implement per-interface Nexus instances and command-mode parsing.
-- Add Auth authorization calls before queue admission.
-- Implement immediate `BUSY` rejection and result routing.
-- Add queue/dispatch tests, including the accepted login/logout race.
-
-### Phase 3: Auth and permission integration
-
-- Implement user/session lookup and permission mapping.
-- Implement command-ID and config-ID permission checks.
-- Implement login/logout, user management, permission management, and inactivity timeout commands.
-- Keep login/logout as ordinary back-of-queue commands.
-
-### Phase 4: Config integration
-
-- Add Nexus-owned simple-config getter and setter commands with distinct IDs.
-- Register simple config items from their owning components.
-- Enforce the combined command/config permission rules.
-- Remove the config-item `secret` flag and migrate existing use.
-- Preserve config-store validation, defaults, persistence, and import/export behavior.
-
-### Phase 5: UART console migration
-
-- Refactor the UART console into a transport and line collector for interface `4`.
-- Connect it to its Nexus instance.
-- Preserve existing serial configuration workflows through the new dispatch path.
-- Test CR/LF handling and text responses.
-
-### Phase 6: CLI mode support
-
-- Add the Nexus command to switch eligible text interfaces into CLI mode and the command to return to command mode.
-- Implement longest-prefix dispatch and handler remainder passing.
-- Keep the detailed CLI command language deferred.
-
-### Phase 7: Telnet interfaces
-
-- Add Telnet count and starting-port configuration.
-- Enforce compile-time maximum and one-client-per-port behavior.
-- Add sequential interface/port mapping and listener lifecycle reconciliation.
-- Close removed sessions when count is reduced.
-- Document trusted-network/VPN-only operation.
-
-### Phase 8: DTMF integration and feature migration
-
-- Connect each radio port to its Nexus instance.
-- Submit completed commands on COS release or DTMF `D`.
-- Implement and verify the agreed ASCII-decimal DTMF encoding constraints.
-- Migrate feature commands and config registrations from the planning documents.
-- Run full hardware and regression testing.
-
-The phases can overlap where dependencies allow, but the command types, registry, queue, and Auth contracts should stabilize before migrating many feature commands.
+1. **Core types and registry:** IDs, `CommandResult`, registration, parsing and their tests. Keep parser, registry and Auth logic free of FreeRTOS so they can be host-tested.
+2. **Nexus dispatch:** per-interface instances, execution mutex, `BUSY` handling, Auth hook.
+3. **Auth:** users, permissions, sessions, login/logout, inactivity timeout.
+4. **Config:** simple-config get/set, permission rules, removal of the `secret` flag.
+5. **CLI mode:** mode switching, prefix dispatch, Wi-Fi commands.
+6. **UART migration:** move the serial console to interface `4`, keeping import/export.
+7. **Macros:** storage, runtime registration, inline execution, sleep.
+8. **DTMF and features:** radio command tasks and feature commands.
+9. **Telnet.**
+10. **Web authentication:** same users and permissions.
 
 ## 15. Implementation-time constants and details to finalize
 
@@ -565,13 +520,21 @@ The architecture is settled; the following values/details can be selected and do
 
 - Concrete command IDs for all built-in and feature commands, including the generic simple-config getter/setter and mode-switch commands.
 - Exact numeric assignments for `CommandResult.errorCode` categories.
-- Queue capacity, worker task stack size, and task priority.
+- Command task stack sizes and priorities, mutex timeout and sleep release threshold.
+- Fixed argument widths for each command.
 - Maximum command-line/input length and overflow response behavior.
-- Compile-time `MAX_TELNET_INTERFACES`, based on measured socket and memory limits.
+- Compile-time `MAX_TELNET_INTERFACES` (at most `5`), based on measured limits. With 16 sockets shared with web and DNS, about two may fit.
 - Valid/default starting Telnet port and conflict checks against other firmware services.
-- Exact config-ID type/range, preserving compatibility with the existing config store where practical.
-- The supported DTMF character set or an encoding extension if values above ASCII decimal `99` must be represented.
 - CLI prefix case sensitivity and detailed CLI grammar, in the later CLI design.
+
+### 15.1 Open design questions
+
+- Default admin password, and whether it must be changed before use.
+- Lockout after repeated bad login attempts (requirement F-44).
+- Whether transmitter disable may be refused with `BUSY`.
+- Whether config permissions need a wildcard like command `000`.
+- Whether a variable-length setter received on COS release (not `D`) could apply a truncated value.
+- Whether macros may contain login or logout.
 
 ## 16. Completion criteria
 
@@ -579,13 +542,13 @@ The command architecture is ready for feature migration when:
 
 1. All interfaces feed complete commands to their own Nexus instance.
 2. Command-mode parsing, registration, and authorization work consistently.
-3. The shared queue serializes execution and returns `BUSY` when full.
+3. The shared mutex serializes execution and returns `BUSY` on timeout.
 4. Component handlers return structured results without depending on transport output.
 5. Auth controls command and config access using the agreed user-to-permission mapping.
 6. Simple-config get/set uses distinct command IDs and delegates value validation/storage to `config_store`.
 7. UART, Telnet, and radio interfaces route input and output according to their interface type.
 8. Telnet is disabled by default, respects configured count/port mapping, and closes removed connections.
-9. The accepted login/logout authorization race is documented and covered by tests.
+9. Web access requires authentication before any real secret is stored.
 10. Existing configuration and feature behavior is preserved or deliberately migrated with regression coverage.
 
 ---
@@ -618,12 +581,6 @@ With `telnet_interface_count = 3` and `telnet_start_port = 2323`:
 
 Only one client may be connected to each port at a time. Setting the count to `1` closes interfaces `6` and `7` and their active connections.
 
-### A.4 Login/logout race accepted by design
+### A.4 Macro permission
 
-```text
-login admin
-privileged_command
-logout
-```
-
-All three commands are checked by Auth when accepted and then queued normally. The queue executes admitted commands in FIFO order, but the authorization check for `privileged_command` can happen before `login admin` executes. Likewise, a command received after `logout` can be accepted before logout takes effect. This race is accepted in the initial design.
+A user is granted only a macro that checks a condition and then changes a protected setting. The user can run the macro but not those commands directly. If the check fails, the macro stops.
