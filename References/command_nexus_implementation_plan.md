@@ -20,22 +20,23 @@ This plan does not define the detailed CLI command vocabulary or syntax beyond t
 
 | Area | Decision |
 |---|---|
-| Command IDs | Numeric IDs, represented as three decimal characters in command mode; valid ordinary IDs are in the range `001`–`999`. `000` is reserved for Auth's wildcard/special use and is not registered as an ordinary command. |
+| Command IDs | Numeric IDs, three decimal characters in command mode. `000` (all commands) and `001` (interact with other interfaces) are permission-only and never registered. Ordinary commands are `100`–`999`. |
 | Command parsing | In command mode, spaces are stripped from text-interface input, the first three digits are the command ID and the rest is the argument string. |
 | Argument encoding | Identical on every interface. Text such as a callsign is sent as two-digit ASCII codes (`32`-`99`). |
-| ID widths | Command and config IDs are 3 digits. User IDs are 2 digits. |
+| ID widths | Command IDs are 3 digits. User IDs are 2 digits. |
 | Passwords | Digits only, on every interface and access method. |
 | Target interface | An optional single trailing digit, detected by argument length. |
 | Get/set commands | Getters and setters are separate command IDs. Command inversion is out of scope. |
-| Command registration | Components register command handlers with Nexus. Components can also register simple configuration items for Nexus's built-in simple-config handler. |
+| Command registration | Components register all their command handlers, including config getters and setters. Nexus provides a shared builder for handlers for standard config getters and setters. |
 | Handler interface | The first handler argument is `interface_id`. A port-specific handler can derive its radio port from it; a general handler can ignore it. |
 | Authorization | Auth owns users, sessions, permissions, login/logout, and authorization decisions. Nexus checks permission while holding the execution mutex. |
-| Permission model | Each user ID maps to a list of allowed command IDs and a list of allowed config IDs. |
+| Permission model | Each user ID maps to a list of allowed command IDs. There are no config IDs. |
 | Execution | Each interface runs its own commands in its own task. One shared mutex prevents interfaces from running commands at the same time. There is no shared command queue. |
 | Mutex busy | If a new command cannot get the mutex within a timeout, return `BUSY`. Never silently discard it. |
 | Login/logout | Run immediately, like any other command. |
+| Other interfaces | Interacting with an interface other than the sender also needs permission `001`. |
 | Macros | Permission to run a macro grants the commands inside it. |
-| Web API | Uses the same users, passwords and permissions as other interfaces. |
+| Web API | Uses the same users and passwords as other interfaces. |
 | Radio interface IDs | `1`-`3`, corresponding to the three radio ports. These are DTMF-only and use audio output. |
 | UART interface ID | `4`. This is text-based and can support CLI mode. |
 | Telnet interface IDs | `5`-`9`, one per configured Telnet port/session slot. This is text-based and can support CLI mode. |
@@ -79,10 +80,11 @@ Introduce a strongly typed command ID, for example:
 ```cpp
 using CommandId = uint16_t;
 constexpr CommandId kAuthWildcardCommandId = 0;
+constexpr CommandId kOtherInterfaceCommandId = 1;
 constexpr CommandId kMaxCommandId = 999;
 ```
 
-Validate IDs at registration time and when parsing input. Config IDs are also exactly three decimal digits (`001`-`999`), in a separate namespace from command IDs. User IDs are two digits (`00` is `nobody`, `01` is `admin`). Ordinary command registrations must use IDs `1` through `999`; `000` remains reserved for Auth's special/wildcard semantics. The wire/text command-mode representation is exactly three decimal characters, including leading zeroes.
+Validate IDs at registration time and when parsing input. User IDs are two digits (`00` is `nobody`, `01` is `admin`). Ordinary command registrations use IDs `100` through `999`; `0**` are reserved for permissions. The wire/text representation is exactly three decimal characters, including leading zeroes.
 
 ### 4.2 CommandResult
 
@@ -116,15 +118,14 @@ For text interfaces, display the message. For radio/audio interfaces, use the er
 
 ### 5.1 Component-owned registration
 
-Each component registers its commands and any simple configuration items during system initialization. Registration data should have static or otherwise stable lifetime; Nexus should not retain pointers to temporary registration objects.
+Each component registers its commands during system initialization. Registration data should have static or otherwise stable lifetime; Nexus should not retain pointers to temporary registration objects.
 
 A component can register:
 
-1. Numeric command IDs with their handler functions, argument widths and any required metadata.
-2. Simple single-value `cfg::Item` definitions that Nexus can expose through its built-in simple-config getter/setter handlers.
-3. Optional textual command prefixes for CLI mode, with a handler that receives the interface ID and the remainder of the input.
+1. Numeric command IDs with their handler functions, argument widths, whether they change state, and any other required metadata. Handlers for single settings come from the builder in Section 5.4.
+2. Optional textual command prefixes for CLI mode, with a handler that receives the interface ID and the remainder of the input.
 
-A component that needs behavior more complex than reading or writing a single config value owns a custom command handler.
+A component that needs more than reading or writing a single setting writes its own handler.
 
 ### 5.2 Handler interface
 
@@ -140,12 +141,13 @@ Handlers return `CommandResult`. They must not directly send output over the ori
 2. Require at least three digits and parse the first three as the `CommandId`.
 3. Take the execution mutex (Section 8).
 4. Look up the handler and ask Auth whether the current user may run the command.
-5. Run the handler with the interface ID and the remaining argument string.
-6. Release the mutex, then deliver the result.
+5. Resolve the target interface. If the command target is not the sender, also require permission `001`.
+6. Run the handler with the sender, the target and the remaining argument string.
+7. Release the mutex, then deliver the result.
 
 Command mode is the same on every interface. Text such as a callsign is sent as two-digit ASCII codes, so only codes `32`-`99` can be sent (no `d`-`z` or higher). Alpha characters should be sent using capital letters. Numbers and passwords are literal digits and are not ASCII encoded. Handlers use one shared helper to decode text fields.
 
-Reject malformed and unregistered IDs with generic error codes and useful messages. Reserved IDs `000` and `001` must never dispatch to an ordinary handler.
+Reject malformed and unregistered IDs with generic error codes and useful messages. Reserved IDs `000` to `099` must never dispatch to a handler.
 
 #### Optional target interface
 
@@ -161,32 +163,21 @@ For example, if courtesy tone frequency is 4 digits, `0800` targets the caller a
 
 A command that only applies to radio ports returns `INVALID_ARGUMENT` if the target is not `1`-`3`, including when a UART or Telnet user omits it.
 
-### 5.4 Simple-config handler
+### 5.4 Config getter and setter builder
 
-Nexus owns generic simple-config getter and setter handlers, each with its own command ID. The config ID is supplied as an argument to identify the registered setting. The getter reads one registered value; the setter takes the 3-digit config ID followed by the value, parses the value and delegates validation and storage to `cfg::Store`.
+A shared helper in `command_nexus` builds getter and setter handlers for a `cfg::Store` setting. The component that owns the setting chooses the command IDs and registers the handlers like any other command. Nexus has no generic get or set command and no list of configurable settings.
 
-Integer and boolean values are literal digits. String values are two-digit ASCII codes. A config item is eligible for simple-config handling only when a component explicitly registers it and it represents a supported single-value setting. Complex operations remain component-owned commands.
+- The builder takes the setting's name, or one name for each radio port for a per-port setting.
+- A per-port command takes the optional target digit, so its setter value has a fixed width declared at registration.
+- The getter returns the value. The setter parses it and leaves validation, defaults and persistence to `cfg::Store`.
+- Integer and boolean values are literal digits. String values are two-digit ASCII codes.
+- Each command needs only its own command permission. Allowing the setter does not require allowing the getter.
 
-The Nexus simple-config handlers must:
-
-- Resolve the config ID against the registered configuration items.
-- Check the relevant getter/setter command permission through Auth.
-- Check the user's permission for the requested config ID through Auth.
-- Use the configuration store's existing type parsing, validation, defaults, and persistence behavior.
-- Return a structured result with a useful message.
-
-Read/write authorization is deliberately composed from both command and config permissions:
-
-| Operation | Required permissions |
-|---|---|
-| Read a config value | Getter command ID **and** config ID |
-| Write a config value | Getter command ID **and** setter command ID **and** config ID |
-
-This means a user must be allowed to use both the simple-config getter and setter commands, as well as the config ID, to read and write that value. If only getter permission plus config permission is granted, the user can read but not write.
+Remove `dtmf_id` and `key_from_num` from `config_store`, along with the ID uniqueness check. Settings are identified by name only.
 
 The `secret` property/flag is removed from config-item definitions and all logic that depends on it, including `export-secrets`. Authorization becomes the control for disclosure and modification. This happens before web authentication exists, so no real secrets may be stored until it is in place. Update or replace `test_secrets_cannot_be_read`.
 
-Wi-Fi settings cannot be set in command mode. Give all `wifi` items a `dtmf_id` of `0`; they are set through CLI mode or the web API.
+Wi-Fi settings cannot be set in command mode: register no command-mode setters for them. They are set through CLI mode or the web API.
 
 ### 5.5 CLI text-prefix registration
 
@@ -205,24 +196,22 @@ The Auth component owns:
 - Per-interface authenticated session state.
 - Login inactivity timeout and session expiration.
 - User creation and permission-management commands.
-- Authorization decisions for command IDs and config IDs.
+- Authorization decisions for command IDs.
 
 The permission mapping is conceptually:
 
 ```text
 user_id -> {
-    allowed_command_ids: [...],
-    allowed_config_ids: [...]
+    allowed_command_ids: [...]
 }
 ```
 
-Nexus calls Auth, with the mutex held, before running a command. For a normal command, Auth checks the command ID for the user/session associated with the interface. For simple-config operations, Nexus additionally asks Auth to check the config ID and the relevant getter/setter command IDs.
+Nexus calls Auth, with the mutex held, before running a command. Auth checks the command ID for the user on that interface, and `001` when Section 5.3 requires it. `000` grants everything, including `001`.
 
 The Auth component should expose a small, explicit API for:
 
 - Resolving the current user/session for an interface.
 - Checking permission for a command ID.
-- Checking permission for a config ID.
 - Performing login/logout and updating the interface session.
 - Applying login inactivity timeout.
 
@@ -234,7 +223,7 @@ Login and logout run immediately, like other commands. The permission check and 
 
 ### 6.2 Macros
 
-- A user needs permission for the macro only. The commands inside it are not checked, so a macro can grant access to commands the user could not otherwise run, with other commands around them for validation or protection.
+- A user needs permission for the macro only. The commands inside it are not checked, including for `001`, so a macro can grant access to commands the user could not otherwise run, with other commands around them for validation or protection.
 - Permission to create, edit and clear macros is controlled by the permission system like any other command. Anyone who has it can grant themselves any command through a macro, so the end user must give it only to administrators.
 - A failed step stops the macro, so validation steps protect the steps after them.
 - Steps run inline under the mutex already held. They do not take it again.
@@ -244,7 +233,7 @@ Login and logout run immediately, like other commands. The permission check and 
 
 ### 6.3 Web API
 
-The web API requires a username and password from the same user store as every other interface. Exports include only config IDs the user may access, and changes require write permission for each. Web writes take the execution mutex.
+The web API requires a username and password from the same user store as every other interface. Web writes take the execution mutex. How command permissions apply to web settings access is open (Section 15.1).
 
 ## 7. Interface model and command completion
 
@@ -377,9 +366,9 @@ Names can be adjusted to match repository conventions. Keep the responsibilities
 - `auth`: accounts, sessions, permission mappings, and authorization decisions.
 - `serial_console`: UART and Telnet transports, connection lifecycle, and text-line collection.
 - `config_store`: config item definitions, validation, defaults, storage, and persistence.
-- Feature components: their own command handlers and config registrations.
+- Feature components: their own settings and command registrations.
 
-The Nexus simple-config handler is a built-in handler that uses config items registered by feature components. It should not move validation or persistence out of `config_store`.
+The getter/setter builder does not move validation or persistence out of `config_store`.
 
 ## 11. Startup and registration sequence
 
@@ -387,9 +376,9 @@ Initialize the system in an order that ensures registrations exist before interf
 
 1. Initialize core services and `config_store`; load persisted configuration.
 2. Initialize Auth and load user/permission data and session policy.
-3. Initialize the shared command registry and register Nexus-owned commands (including simple-config get/set and command/CLI mode switching).
-4. Initialize feature components and let each register its command handlers and simple config items.
-5. Validate the complete registry: command IDs in range, no duplicate IDs, valid handlers, valid/unique config IDs, no conflicting CLI prefixes, and no invalid registration references.
+3. Initialize the shared command registry and register Nexus-owned commands, such as command/CLI mode switching.
+4. Initialize feature components and let each register its settings and command handlers.
+5. Validate the complete registry: command IDs in range, no duplicate IDs, valid handlers, no conflicting CLI prefixes, and no invalid registration references.
 6. Create the shared execution mutex.
 7. Start UART console interface `4` and connect radio ports `1`-`3` to their Nexus instances.
 8. Start Telnet listeners according to the configured count and starting port. With the default count of zero, no Telnet listener is started.
@@ -407,20 +396,18 @@ Refactor `main/serial_config.cpp` and `main/serial_config.hpp` so the old standa
 - UART transport and line collection in `serial_console`.
 - Shared parsing, registry lookup, authorization, and dispatch in `command_nexus`.
 - Wi-Fi settings as CLI-mode commands in the network component.
-- Configuration reads/writes in Nexus's simple-config handler backed by `config_store`.
+- Configuration getters and setters registered by the owning components, using the shared builder.
 - Component-specific commands in the owning feature components.
 
 Preserve existing useful configuration import/export behavior. If import/export is multiline, implement it as a session-level input state or a dedicated workflow rather than blocking the shared command worker while waiting for additional UART/Telnet input.
 
 ### 12.2 Existing config registrations
 
-Review `cfg::Item`, including its existing `dtmf_id` field. Separate the stable config identity from command identity. Config IDs must be three digits; `dtmf_id` can serve as the config ID, with `0` meaning not available in command mode. Simple-config get/set should use their own generic command IDs and a config ID argument; do not treat every config item's ID as a command ID.
-
-Remove the `secret` flag and all secret-specific code paths during config integration, without waiting for web authentication.
+Remove the `dtmf_id` field and the `secret` flag, with all code that depends on them, without waiting for web authentication. Each component registers command IDs for the settings it exposes.
 
 ### 12.3 Wi-Fi settings
 
-Move Wi-Fi config item registration out of AP startup and into component initialization. Preserve the existing validation and persistence behavior in `config_store`. Do not register Wi-Fi settings with the simple-config handler. Provide CLI-mode commands for them.
+Move Wi-Fi config item registration out of AP startup and into component initialization. Preserve the existing validation and persistence behavior in `config_store`. Register no command-mode setters for Wi-Fi settings. Provide CLI-mode commands for them.
 
 ### 12.4 Planned feature commands
 
@@ -430,7 +417,7 @@ The planned functional groups include:
 
 - **ID:** CW ID, callsign, ID method.
 - **Control:** TX inhibit/enable, courtesy tone settings, sleep.
-- **Access:** login, logout, user creation, command/config permissions.
+- **Access:** login, logout, user creation, command permissions.
 - **UI:** output format.
 - **Macro:** create and clear macros.
 - **Clock:** set time.
@@ -447,7 +434,7 @@ Implement unit tests for the independent pieces and integration tests for the co
 
 - Accept valid command IDs `001` and `999`.
 - Reject malformed, nonnumeric, short, or out-of-range command IDs.
-- Keep `000` reserved from ordinary component registration.
+- Keep `000` and `001` reserved from ordinary component registration.
 - Detect duplicate command IDs and invalid/missing handlers.
 - Verify that exactly the first three characters are parsed as the ID and the remainder is passed as arguments.
 - Verify registered CLI prefixes, longest-prefix matching, duplicate/conflict detection, and remainder extraction.
@@ -459,8 +446,9 @@ Implement unit tests for the independent pieces and integration tests for the co
 ### 13.2 Authorization and macro tests
 
 - Authorized commands run; unauthorized commands do not reach the handler.
-- Config read and write require the permissions in Section 5.4.
-- Missing user, expired session, unknown config ID and insufficient permission produce the expected error.
+- Changing another interface without `001` is refused; reading it, or changing your own, is not.
+- Built getters and setters parse each value type, including per-port settings.
+- Missing user, expired session, unknown command and insufficient permission produce the expected error.
 - A command sent right after login or logout sees the new session.
 - A user with only macro permission can run the macro but not its commands directly.
 - A failed step stops the macro, and recursion is limited.
@@ -506,7 +494,7 @@ Implementation starts after the design discussions are finished.
 1. **Core types and registry:** IDs, `CommandResult`, registration, parsing and their tests. Keep parser, registry and Auth logic free of FreeRTOS so they can be host-tested.
 2. **Nexus dispatch:** per-interface instances, execution mutex, `BUSY` handling, Auth hook.
 3. **Auth:** users, permissions, sessions, login/logout, inactivity timeout.
-4. **Config:** simple-config get/set, permission rules, removal of the `secret` flag.
+4. **Config:** getter/setter builder, removal of `dtmf_id` and the `secret` flag.
 5. **CLI mode:** mode switching, prefix dispatch, Wi-Fi commands.
 6. **UART migration:** move the serial console to interface `4`, keeping import/export.
 7. **Macros:** storage, runtime registration, inline execution, sleep.
@@ -518,7 +506,7 @@ Implementation starts after the design discussions are finished.
 
 The architecture is settled; the following values/details can be selected and documented during implementation without reopening the overall design:
 
-- Concrete command IDs for all built-in and feature commands, including the generic simple-config getter/setter and mode-switch commands.
+- Concrete command IDs for all built-in and feature commands, including config getters, setters and mode-switch commands.
 - Exact numeric assignments for `CommandResult.errorCode` categories.
 - Command task stack sizes and priorities, mutex timeout and sleep release threshold.
 - Fixed argument widths for each command.
@@ -532,7 +520,7 @@ The architecture is settled; the following values/details can be selected and do
 - Default admin password, and whether it must be changed before use.
 - Lockout after repeated bad login attempts (requirement F-44).
 - Whether transmitter disable may be refused with `BUSY`.
-- Whether config permissions need a wildcard like command `000`.
+- How command permissions apply to the web API, which reads and writes settings by name.
 - Whether a variable-length setter received on COS release (not `D`) could apply a truncated value.
 - Whether macros may contain login or logout.
 
@@ -544,8 +532,8 @@ The command architecture is ready for feature migration when:
 2. Command-mode parsing, registration, and authorization work consistently.
 3. The shared mutex serializes execution and returns `BUSY` on timeout.
 4. Component handlers return structured results without depending on transport output.
-5. Auth controls command and config access using the agreed user-to-permission mapping.
-6. Simple-config get/set uses distinct command IDs and delegates value validation/storage to `config_store`.
+5. Auth controls command access using the agreed user-to-permission mapping, including `001`.
+6. Config getters and setters are registered by their components and delegate validation and storage to `config_store`.
 7. UART, Telnet, and radio interfaces route input and output according to their interface type.
 8. Telnet is disabled by default, respects configured count/port mapping, and closes removed connections.
 9. Web access requires authentication before any real secret is stored.
@@ -565,9 +553,9 @@ For an incoming command such as:
 
 Nexus looks up command ID `123` and passes ` some arguments` (after transport line-ending removal) to the registered handler. The handler receives the originating interface ID as its first argument.
 
-### A.2 Simple-config permission checks
+### A.2 Other-interface permission
 
-Suppose a user has permission for the generic getter command, the generic setter command, and config ID `42`. The user can read and write config `42`. If the setter command permission is removed, the user can still read config `42` but cannot write it. If the config ID permission is removed, neither operation is allowed, regardless of command permissions.
+A user on radio port 1 is allowed to set the courtesy tone frequency. They can set it for port 1. Setting it for port 2 is refused unless they also have `001`. Reading port 2's value needs only the getter permission. A UART user needs `001` to change any radio port.
 
 ### A.3 Telnet mapping
 

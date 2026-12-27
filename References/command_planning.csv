@@ -21,4 +21,4 @@ auth,,set login idle timeout,time in 10s,interface ID (or self if unset),Sets ho
 cli,,Switch serial console to CLI mode,-,-,"Switches the serial console to the CLI mode. Use ""exit"" to switch back to command mode",,-
 status,100,Healthcheck,-,-,"Returns ""Controller Active"" to show that the controller is working and accepting commands",-,-
 mock,000,Allow All,-,-,Used for permissions. Allows user with permission to run this "command" to run all commands. e.g. Admin permission.,-,-
-mock,001,Allow Modifying other interfaces,-,-,Used for permissions. Allows user with permission to run this "command" to run commands against an interface different that the interface the command came in on,-,-
+mock,001,Allow Modifying other interfaces,-,-,"Used for permissions. Also required to run a command that interacts with an interface other than the one it came in on.",-,-

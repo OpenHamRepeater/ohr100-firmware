@@ -30,6 +30,8 @@ New users can be created to allow for limited access. For example a "net control
 Users can have a list of commands they are allowed to run. By default, the admin user is allowed to run a special command "000" which allows running all commands. This can be removed, but removing it without other permissions added will cause a lockout of the controller. See the [permissions recovery instructions](#recovering-from-broken-permissions) for details on fixing this situation.
 Interfaces default to the "nobody" user, which by default can only run the "login" command to elevate to another user's permissions. Permissions can be added to "nobody", but "login" can not ever be removed.
 
+Interacting with an interface other than the one a command came in on also needs permission for the special command "001". The serial console is never a radio port, so interacting with a radio port from it needs "001".
+
 #### Recovering from broken permissions
 
 If you get into a situation where permissions are removed from a user and you can't access any user with sufficient permissions to add new permissions, you can press and hold the "USER RESET" button inside the controller for more than 10 seconds. This will reset users and permissions to factory defaults ("admin" can do anything, "nobody" can only login; default password). It will not alter any other settings. It will also logout all interfaces.
@@ -40,7 +42,7 @@ Since these are only 0-9 and A-D, every command/action needs to have an identifi
 
 ### Command Structure
 
-Commands have a 3-digit command ID (`001`-`999`, zero-padded) and optional arguments. Getters and setters have separate command IDs. Config IDs are 3 digits, user IDs are 2 digits and passwords are digits only.
+Commands have a 3-digit command ID (`001`-`999`, zero-padded) and optional arguments. Getters and setters have separate command IDs. User IDs are 2 digits and passwords are digits only.
 
 A command that acts on an interface can take one extra trailing digit, the interface ID. If it is omitted, the calling interface is used. Arguments before it have a fixed length.
 
