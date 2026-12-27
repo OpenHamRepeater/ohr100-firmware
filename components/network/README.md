@@ -30,3 +30,8 @@ point. In mode 2, a restart or a newly lost connection starts a new 30 minutes.
 Add its driver beside `radio_wifi.cpp`; the web server already listens on every
 interface. To decide then: whether an Ethernet connection counts as "connected"
 for the access point modes.
+
+## Simulated radio
+
+`CONFIG_NET_FAKE_RADIO` swaps `radio_wifi.cpp` for `radio_fake.cpp`, so the rest
+of this component can run in QEMU. The test build turns it on.

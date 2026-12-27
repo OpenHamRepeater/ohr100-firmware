@@ -1,0 +1,9 @@
+menu "Network"
+    config NET_FAKE_RADIO
+        bool "Simulate Wi-Fi (for tests in QEMU only)"
+        default n
+        select ETH_USE_OPENETH
+        help
+            QEMU has no radio. This replaces the Wi-Fi driver with a simulation
+            over QEMU's Ethernet. Never flash a build with it to real hardware.
+endmenu

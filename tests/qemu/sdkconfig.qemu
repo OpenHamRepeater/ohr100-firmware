@@ -1,0 +1,11 @@
+# Added on top of sdkconfig.defaults for the QEMU test build.
+
+# QEMU has no radio
+CONFIG_NET_FAKE_RADIO=y
+
+# The USB Serial/JTAG startup code never finishes in QEMU
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
+
+# QEMU's PSRAM emulation often segfaults the emulator during startup
+# (psram_transfer in hw/misc/ssi_psram.c). Nothing tested depends on PSRAM.
+CONFIG_SPIRAM=n
