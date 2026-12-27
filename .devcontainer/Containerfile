@@ -5,16 +5,23 @@ ARG USERNAME=vscode
 ARG USER_UID=1000
 ARG USER_GID=${USER_UID}
 
+# ESP-IDF 6.1 creates a per-user activation directory below TMPDIR. Keep it
+# under the remote user's home so it remains writable when Dev Containers
+# remaps the user's UID to match the host.
+ENV TMPDIR=/home/${USERNAME}/.cache/tmp
+
 RUN apt-get update && apt-get install -y --no-install-recommends \
+    nodejs \
     sudo \
     usbutils \
 && rm -rf /var/lib/apt/lists/*
 
 # Tools the firmware build uses to minify the web UI.
-# COPY components/web/requirements.txt /tmp/web-requirements.txt
-# RUN . "$IDF_PATH/export.sh" >/dev/null \
-#     && python -m pip install --no-cache-dir -r /tmp/web-requirements.txt \
-#     && rm /tmp/web-requirements.txt
+COPY components/web/requirements.txt /tmp/web-requirements.txt
+COPY tests/requirements.txt /tmp/test-requirements.txt
+RUN bash -c '. "$IDF_PATH/export.sh" >/dev/null \
+    && python -m pip install --no-cache-dir -r /tmp/web-requirements.txt -r tmp/test-requirements.txt \
+    && rm /tmp/web-requirements.txt tmp/test-requirements.txt'
 
 # The Ubuntu 24.04 base ships an "ubuntu" user at UID/GID 1000; remove it so
 # the vscode user can take that UID (VS Code remaps it to the host UID anyway).
@@ -24,6 +31,9 @@ RUN if id -u ubuntu >/dev/null 2>&1; then userdel --remove ubuntu; fi \
         --groups dialout,plugdev ${USERNAME} \
     && echo "${USERNAME} ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/${USERNAME} \
     && chmod 0440 /etc/sudoers.d/${USERNAME} \
+    && mkdir -p /home/${USERNAME}/.cache/tmp \
+    && chown -R ${USERNAME}:${USERNAME} /home/${USERNAME}/.cache \
+    && chmod 0700 /home/${USERNAME}/.cache /home/${USERNAME}/.cache/tmp \
     && echo '. "$IDF_PATH/export.sh" >/dev/null' >> /home/${USERNAME}/.bashrc
 
 USER ${USERNAME}

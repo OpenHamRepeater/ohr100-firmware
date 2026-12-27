@@ -17,12 +17,13 @@
 	"customizations": {
 		"vscode": {
 			"extensions": [
-				"mhutchie.git-graph",
 				"espressif.esp-idf-extension",
+				"mhutchie.git-graph",
+				"ms-python.python",
 				"ms-vscode.cpptools-extension-pack",
-				"streetsidesoftware.code-spell-checker",
 				"ms-vscode.hexeditor",
-				"yzhang.markdown-all-in-one"
+				"streetsidesoftware.code-spell-checker",
+				"yzhang.markdown-all-in-one",
 			]
 		}
 	},
