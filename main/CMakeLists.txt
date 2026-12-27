@@ -3,7 +3,6 @@ idf_component_register(
         "ohr100.cpp"
         "serial_config.cpp"
     PRIV_REQUIRES
-        #command_nexus
         config_store
         esp_driver_gpio
         esp_driver_uart
