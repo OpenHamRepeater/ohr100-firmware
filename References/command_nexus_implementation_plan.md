@@ -25,16 +25,16 @@ This plan does not define the detailed CLI command vocabulary or syntax beyond t
 | Argument encoding | Identical on every interface. Text such as a callsign is sent as two-digit ASCII codes (`32`-`99`). |
 | ID widths | Command IDs are 3 digits. User IDs are 2 digits. |
 | Passwords | Digits only, on every interface and access method. |
-| Target interface | An optional single trailing digit, detected by argument length. |
+| Target interface | Each command that takes one provides `get_target_interface`. By convention it is an optional single trailing digit, detected by argument length. |
 | Get/set commands | Getters and setters are separate command IDs. Command inversion is out of scope. |
-| Command registration | Components register all their command handlers, including config getters and setters. Nexus provides a shared builder for handlers for standard config getters and setters. |
+| Command registration | Components register all their command handlers, including config getters and setters, and write each one individually. |
 | Handler interface | The first handler argument is `interface_id`. A port-specific handler can derive its radio port from it; a general handler can ignore it. |
 | Authorization | Auth owns users, sessions, permissions, login/logout, and authorization decisions. Nexus checks permission while holding the execution mutex. |
 | Permission model | Each user ID maps to a list of allowed command IDs. There are no config IDs. |
 | Execution | Each interface runs its own commands in its own task. One shared mutex prevents interfaces from running commands at the same time. There is no shared command queue. |
 | Mutex busy | If a new command cannot get the mutex within a timeout, return `BUSY`. Never silently discard it. |
 | Login/logout | Run immediately, like any other command. |
-| Other interfaces | Interacting with an interface other than the sender also needs permission `001`. |
+| Other interfaces | Any command targeting an interface other than the sender, including a getter, also needs permission `001`. |
 | Macros | Permission to run a macro grants the commands inside it. |
 | Web API | Uses the same users and passwords as other interfaces. |
 | Radio interface IDs | `1`-`3`, corresponding to the three radio ports. These are DTMF-only and use audio output. |
@@ -81,10 +81,11 @@ Introduce a strongly typed command ID, for example:
 using CommandId = uint16_t;
 constexpr CommandId kAuthWildcardCommandId = 0;
 constexpr CommandId kOtherInterfaceCommandId = 1;
+constexpr CommandId kFirstOrdinaryCommandId = 100;
 constexpr CommandId kMaxCommandId = 999;
 ```
 
-Validate IDs at registration time and when parsing input. User IDs are two digits (`00` is `nobody`, `01` is `admin`). Ordinary command registrations use IDs `100` through `999`; `0**` are reserved for permissions. The wire/text representation is exactly three decimal characters, including leading zeroes.
+Validate IDs at registration time and when parsing input. User IDs are two digits (`00` is `nobody`, `01` is `admin`). Ordinary command registrations use IDs `100` through `999`; `000` through `099` are reserved for permissions. The wire/text representation is exactly three decimal characters, including leading zeroes.
 
 ### 4.2 CommandResult
 
@@ -122,16 +123,27 @@ Each component registers its commands during system initialization. Registration
 
 A component can register:
 
-1. Numeric command IDs with their handler functions, argument widths, whether they change state, and any other required metadata. Handlers for single settings come from the builder in Section 5.4.
+1. Numeric command IDs with their handler functions, an optional `get_target_interface` function and any other required metadata.
 2. Optional textual command prefixes for CLI mode, with a handler that receives the interface ID and the remainder of the input.
 
-A component that needs more than reading or writing a single setting writes its own handler.
+Each command, including each config getter and setter, has its own handler. A shared factory can be added later if the repetition justifies it.
 
 ### 5.2 Handler interface
 
-Handlers receive `interface_id` as their first argument. They also receive the parsed arguments and, where useful, a command context containing session/user information and cancellation or response metadata.
+A command provides a handler and, if it can act on a specific interface, a `get_target_interface` function:
 
-A radio-specific handler may use the interface ID to determine the corresponding radio port. General-purpose handlers should not assume the interface is a radio port.
+```cpp
+using CommandHandler =
+    std::function<CommandResult(InterfaceId interface_id, std::string_view args)>;
+using GetTargetInterface =
+    std::function<std::optional<InterfaceId>(std::string_view args)>;
+```
+
+`interface_id` is the sender. Both functions receive the same complete argument string.
+
+`get_target_interface` parses the arguments and returns the interface they name. It returns null if no interface is specified, if the command does not apply to an interface, or if no valid interface can be parsed. A command without the function never has a target.
+
+Nexus uses the result only to check permission. The handler acts on the named interface, or on the sender when the result is null. The handler must find the target with the same parsing function, so that the interface checked is always the interface used. It rejects malformed arguments itself.
 
 Handlers return `CommandResult`. They must not directly send output over the originating UART, Telnet socket, or radio audio path. This keeps handlers independent of transport and lets Nexus route results consistently.
 
@@ -141,8 +153,8 @@ Handlers return `CommandResult`. They must not directly send output over the ori
 2. Require at least three digits and parse the first three as the `CommandId`.
 3. Take the execution mutex (Section 8).
 4. Look up the handler and ask Auth whether the current user may run the command.
-5. Resolve the target interface. If the command target is not the sender, also require permission `001`.
-6. Run the handler with the sender, the target and the remaining argument string.
+5. Call the command's `get_target_interface`, if it has one. If it returns an interface other than the sender, also require permission `001`.
+6. Run the handler with the sender and the remaining argument string.
 7. Release the mutex, then deliver the result.
 
 Command mode is the same on every interface. Text such as a callsign is sent as two-digit ASCII codes, so only codes `32`-`99` can be sent (no `d`-`z` or higher). Alpha characters should be sent using capital letters. Numbers and passwords are literal digits and are not ASCII encoded. Handlers use one shared helper to decode text fields.
@@ -151,7 +163,7 @@ Reject malformed and unregistered IDs with generic error codes and useful messag
 
 #### Optional target interface
 
-A command that acts on an interface takes an optional single digit as its **last** argument. All arguments before it must have a fixed, zero-padded total length `L`:
+A command that acts on an interface takes an optional single digit as its **last** argument. All arguments before it must have a fixed, zero-padded total length `L`. A shared parsing helper applies this rule, and the command calls it from both `get_target_interface` and its handler:
 
 | Argument length | Target |
 |---|---|
@@ -161,17 +173,15 @@ A command that acts on an interface takes an optional single digit as its **last
 
 For example, if courtesy tone frequency is 4 digits, `0800` targets the caller and `08002` targets radio port 2. Commands with variable-length arguments (callsign, password, macro step) cannot take this optional digit.
 
-A command that only applies to radio ports returns `INVALID_ARGUMENT` if the target is not `1`-`3`, including when a UART or Telnet user omits it.
+A command that only applies to radio ports returns `INVALID_ARGUMENT` from its handler if the target is not `1`-`3`, including when a UART or Telnet user omits it.
 
-### 5.4 Config getter and setter builder
+### 5.4 Config getters and setters
 
-A shared helper in `command_nexus` builds getter and setter handlers for a `cfg::Store` setting. The component that owns the setting chooses the command IDs and registers the handlers like any other command. Nexus has no generic get or set command and no list of configurable settings.
+The component that owns a setting implements and registers its getter and setter as ordinary commands, each with its own command ID. Nexus has no generic get or set command, no shared builder and no list of configurable settings.
 
-- The builder takes the setting's name, or one name for each radio port for a per-port setting.
-- A per-port command takes the optional target digit, so its setter value has a fixed width declared at registration.
-- The getter returns the value. The setter parses it and leaves validation, defaults and persistence to `cfg::Store`.
-- Integer and boolean values are literal digits. String values are two-digit ASCII codes.
-- Each command needs only its own command permission. Allowing the setter does not require allowing the getter.
+- Handlers leave validation, defaults and persistence to `cfg::Store`.
+- Integer and boolean values are literal digits. String values are two-digit ASCII codes, decoded with the shared helper.
+- Each command needs only its own command permission, plus `001` when it targets another interface.
 
 Remove `dtmf_id` and `key_from_num` from `config_store`, along with the ID uniqueness check. Settings are identified by name only.
 
@@ -368,7 +378,7 @@ Names can be adjusted to match repository conventions. Keep the responsibilities
 - `config_store`: config item definitions, validation, defaults, storage, and persistence.
 - Feature components: their own settings and command registrations.
 
-The getter/setter builder does not move validation or persistence out of `config_store`.
+Config getter and setter handlers do not move validation or persistence out of `config_store`.
 
 ## 11. Startup and registration sequence
 
@@ -396,7 +406,7 @@ Refactor `main/serial_config.cpp` and `main/serial_config.hpp` so the old standa
 - UART transport and line collection in `serial_console`.
 - Shared parsing, registry lookup, authorization, and dispatch in `command_nexus`.
 - Wi-Fi settings as CLI-mode commands in the network component.
-- Configuration getters and setters registered by the owning components, using the shared builder.
+- Configuration getters and setters implemented and registered by the owning components.
 - Component-specific commands in the owning feature components.
 
 Preserve existing useful configuration import/export behavior. If import/export is multiline, implement it as a session-level input state or a dedicated workflow rather than blocking the shared command worker while waiting for additional UART/Telnet input.
@@ -432,9 +442,9 @@ Implement unit tests for the independent pieces and integration tests for the co
 
 ### 13.1 Registry and parser tests
 
-- Accept valid command IDs `001` and `999`.
+- Accept registration of command IDs `100` and `999`.
 - Reject malformed, nonnumeric, short, or out-of-range command IDs.
-- Keep `000` and `001` reserved from ordinary component registration.
+- Keep `000` through `099` reserved from ordinary component registration.
 - Detect duplicate command IDs and invalid/missing handlers.
 - Verify that exactly the first three characters are parsed as the ID and the remainder is passed as arguments.
 - Verify registered CLI prefixes, longest-prefix matching, duplicate/conflict detection, and remainder extraction.
@@ -446,8 +456,10 @@ Implement unit tests for the independent pieces and integration tests for the co
 ### 13.2 Authorization and macro tests
 
 - Authorized commands run; unauthorized commands do not reach the handler.
-- Changing another interface without `001` is refused; reading it, or changing your own, is not.
-- Built getters and setters parse each value type, including per-port settings.
+- Getting or setting another interface without `001` is refused; doing so on your own is not.
+- A null target, or a target equal to the sender, does not require `001`.
+- For each command with a target, `get_target_interface` and the handler agree on the interface.
+- Each config getter and setter parses and formats its value correctly.
 - Missing user, expired session, unknown command and insufficient permission produce the expected error.
 - A command sent right after login or logout sees the new session.
 - A user with only macro permission can run the macro but not its commands directly.
@@ -494,7 +506,7 @@ Implementation starts after the design discussions are finished.
 1. **Core types and registry:** IDs, `CommandResult`, registration, parsing and their tests. Keep parser, registry and Auth logic free of FreeRTOS so they can be host-tested.
 2. **Nexus dispatch:** per-interface instances, execution mutex, `BUSY` handling, Auth hook.
 3. **Auth:** users, permissions, sessions, login/logout, inactivity timeout.
-4. **Config:** getter/setter builder, removal of `dtmf_id` and the `secret` flag.
+4. **Config:** removal of `dtmf_id` and the `secret` flag. Getters and setters arrive with the features that own them.
 5. **CLI mode:** mode switching, prefix dispatch, Wi-Fi commands.
 6. **UART migration:** move the serial console to interface `4`, keeping import/export.
 7. **Macros:** storage, runtime registration, inline execution, sleep.
@@ -533,7 +545,7 @@ The command architecture is ready for feature migration when:
 3. The shared mutex serializes execution and returns `BUSY` on timeout.
 4. Component handlers return structured results without depending on transport output.
 5. Auth controls command access using the agreed user-to-permission mapping, including `001`.
-6. Config getters and setters are registered by their components and delegate validation and storage to `config_store`.
+6. Components register their own config getters and setters, which delegate validation and storage to `config_store`.
 7. UART, Telnet, and radio interfaces route input and output according to their interface type.
 8. Telnet is disabled by default, respects configured count/port mapping, and closes removed connections.
 9. Web access requires authentication before any real secret is stored.
@@ -551,11 +563,11 @@ For an incoming command such as:
 123 some arguments
 ```
 
-Nexus looks up command ID `123` and passes ` some arguments` (after transport line-ending removal) to the registered handler. The handler receives the originating interface ID as its first argument.
+Nexus looks up command ID `123` and passes the remaining arguments, with spaces already stripped on text interfaces, to the registered handler. The handler receives the originating interface ID as its first argument.
 
 ### A.2 Other-interface permission
 
-A user on radio port 1 is allowed to set the courtesy tone frequency. They can set it for port 1. Setting it for port 2 is refused unless they also have `001`. Reading port 2's value needs only the getter permission. A UART user needs `001` to change any radio port.
+A user on radio port 1 is allowed to get and set the courtesy tone frequency. They can do both for port 1. Doing either for port 2 is refused unless they also have `001`. A UART user needs `001` to get or set anything on a radio port.
 
 ### A.3 Telnet mapping
 

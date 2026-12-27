@@ -42,7 +42,7 @@ Since these are only 0-9 and A-D, every command/action needs to have an identifi
 
 ### Command Structure
 
-Commands have a 3-digit command ID (`001`-`999`, zero-padded) and optional arguments. Getters and setters have separate command IDs. User IDs are 2 digits and passwords are digits only.
+Commands have a 3-digit command ID (`100`-`999`; `000`-`099` are reserved for permissions) and optional arguments. Getters and setters have separate command IDs. User IDs are 2 digits and passwords are digits only.
 
 A command that acts on an interface can take one extra trailing digit, the interface ID. If it is omitted, the calling interface is used. Arguments before it have a fixed length.
 
