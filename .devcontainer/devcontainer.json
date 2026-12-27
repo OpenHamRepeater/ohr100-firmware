@@ -9,7 +9,10 @@
 		}
 	},
 	"runArgs": [
-		"--device=/dev/ttyACM0:/dev/ttyACM0:rw"
+		"--device-cgroup-rule=c 166:* rmw"
+	],
+	"mounts": [
+		"source=/dev,target=/dev,type=bind"
 	],
 	"customizations": {
 		"vscode": {
