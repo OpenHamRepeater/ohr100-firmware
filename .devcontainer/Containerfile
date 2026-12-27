@@ -5,9 +5,9 @@ ARG USERNAME=vscode
 ARG USER_UID=1000
 ARG USER_GID=${USER_UID}
 
-# ESP-IDF 6.1 creates a per-user activation directory below TMPDIR. Keep it
-# under the remote user's home so it remains writable when Dev Containers
-# remaps the user's UID to match the host.
+# ESP-IDF 6.1 creates per-user temporary activation files below TMPDIR.
+# Keep them under the remote user's home so they remain writable when
+# Dev Containers remaps the user's UID.
 ENV TMPDIR=/home/${USERNAME}/.cache/tmp
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -29,7 +29,9 @@ RUN if id -u ubuntu >/dev/null 2>&1; then userdel --remove ubuntu; fi \
         --groups dialout,plugdev ${USERNAME} \
     && echo "${USERNAME} ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/${USERNAME} \
     && chmod 0440 /etc/sudoers.d/${USERNAME} \
-    && install -d --owner=${USERNAME} --group=${USERNAME} --mode=0700 /home/${USERNAME}/.cache/tmp \
+    && mkdir -p /home/${USERNAME}/.cache/tmp \
+    && chown -R ${USERNAME}:${USERNAME} /home/${USERNAME}/.cache \
+    && chmod 0700 /home/${USERNAME}/.cache /home/${USERNAME}/.cache/tmp \
     && echo '. "$IDF_PATH/export.sh" >/dev/null' >> /home/${USERNAME}/.bashrc
 
 USER ${USERNAME}
