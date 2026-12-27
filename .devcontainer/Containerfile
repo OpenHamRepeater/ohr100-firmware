@@ -21,7 +21,8 @@ COPY components/web/requirements.txt /tmp/web-requirements.txt
 COPY tests/requirements.txt /tmp/test-requirements.txt
 RUN bash -c '. "$IDF_PATH/export.sh" >/dev/null \
     && python -m pip install --no-cache-dir -r /tmp/web-requirements.txt -r tmp/test-requirements.txt \
-    && rm /tmp/web-requirements.txt tmp/test-requirements.txt'
+    && rm /tmp/web-requirements.txt tmp/test-requirements.txt \
+    && ln -s $IDF_PYTHON_ENV_PATH/bin /idf_python_bin'
 
 # The Ubuntu 24.04 base ships an "ubuntu" user at UID/GID 1000; remove it so
 # the vscode user can take that UID (VS Code remaps it to the host UID anyway).

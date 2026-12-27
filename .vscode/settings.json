@@ -17,4 +17,24 @@
   ],
   "idf.port": "/dev/ttyACM0",
   "idf.flashType": "UART",
+  "python.testing.pytestArgs": [
+    "tests"
+  ],
+  "python.testing.unittestEnabled": false,
+  "python.testing.pytestEnabled": true,
+  "python.experiments.enabled": false,
+  "python.REPL.enableREPLSmartSend": false,
+  // "python.terminal.activateEnvironment": true,
+  "python.defaultInterpreterPath": "/opt/esp/python_env/idf6.1_py3.12_env/bin/python",
+  // "terminal.integrated.profiles.linux": {
+  //   "bash-idf": {
+  //     "path": "bash",
+  //     "args": [
+  //       "-c",
+  //       ". \"$IDF_PATH/export.sh\" >/dev/null && exec bash"
+  //     ],
+  //     "icon": "terminal-bash"
+  //   }
+  // },
+  // "terminal.integrated.defaultProfile.linux": "bash-idf"
 }
