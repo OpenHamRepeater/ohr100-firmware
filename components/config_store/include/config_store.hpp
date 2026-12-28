@@ -50,8 +50,8 @@ inline constexpr Flag fSecret = 1u << 0;
 
 
 struct Item {
-    const char *key;            /* JSON and NVS key; may be a path like "a.b" */
-    Type type;
+    const char *key = nullptr;  /* JSON and NVS key; may be a path like "a.b" */
+    Type type = Type::Bool;
     CfgNum dtmf_id = 0;          /* Number identifier of this config value for command mode; 0 means this is not supported by the simple nexus config handler */
     Flag flags = 0;
     int32_t def_int = 0;        /* Default for Int and Bool */

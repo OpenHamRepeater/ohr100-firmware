@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <array>
 
-#include "config_store.hpp"
+#include "config_per_interface.hpp"
 #include "esp_err.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -15,11 +15,17 @@ namespace {
 constexpr const char *kTag = "auth";
 constexpr const char *kName = "auth.users";
 
-constexpr cfg::Item kItems[] = {
-    {.key = "users", .type = cfg::Type::Blob, .max = kMaxSavedBytes},
-};
+constexpr const char *kTimeoutName = "auth.timeout";    /* seconds */
 
-class ConfigStorage final : public UserStorage {
+constexpr auto kItems = cfg::join_items(
+    std::array{cfg::Item{.key = "users", .type = cfg::Type::Blob, .max = kMaxSavedBytes}},
+    cfg::per_interface<"timeout", nexus::kFirstRadioInterface, nexus::kLastTelnetInterface>(
+        {.type = cfg::Type::Int,
+         .def_int = kDefaultIdleTimeout.count(),
+         .min = 0,
+         .max = kMaxIdleTimeout.count()}));
+
+class ConfigStorage final : public AuthStorage {
 public:
     std::vector<uint8_t> load() override
     {
@@ -32,6 +38,17 @@ public:
             ESP_LOGE(kTag, "%s", result.error().message.c_str());
         }
         return result.has_value();
+    }
+    std::chrono::seconds load_timeout(nexus::InterfaceId interface) override
+    {
+        const auto name = cfg::interface_setting(kTimeoutName, interface);
+        return std::chrono::seconds(
+            cfg::store().get<int32_t>(name).value_or(kDefaultIdleTimeout.count()));
+    }
+    bool save_timeout(nexus::InterfaceId interface, std::chrono::seconds timeout) override
+    {
+        const auto name = cfg::interface_setting(kTimeoutName, interface);
+        return cfg::store().set(name, static_cast<int32_t>(timeout.count())).has_value();
     }
 };
 

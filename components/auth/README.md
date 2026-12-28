@@ -1,9 +1,10 @@
 # auth
 
 Users, command permissions and login sessions. It implements the
-nexus `Authorizer`. `auth::start()` runs it on the device: users, permissions
-and idle timeouts are saved as one blob, `auth.users`, with salted password
-hashes. A new or factory reset device has `admin` with password `123456`.
+nexus `Authorizer`. `auth::start()` runs it on the device: users and
+permissions are saved as one blob, `auth.users`, with salted password hashes.
+Idle timeouts are ordinary settings in seconds, `auth.timeout.1` to
+`auth.timeout.9`. A new or factory reset device has `admin` with password `123456`.
 Sessions are not saved. Saved data is limited to 4000 bytes.
 
 - A logged in user also has whatever `nobody` is allowed.

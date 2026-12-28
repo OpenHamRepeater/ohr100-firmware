@@ -17,7 +17,8 @@ def test_status(device):
 def test_read_config(device):
     everything = device.http("GET", "/api/v1/config").json()
     one = device.http("GET", "/api/v1/config/wifi?cache=no").json()
-    assert everything == one
+    assert everything["format"] == one["format"] and everything["wifi"] == one["wifi"]
+    assert "auth" not in one
     assert one["wifi"]["channel"] == 6
 
 

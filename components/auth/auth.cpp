@@ -13,7 +13,7 @@ bool valid_password(std::string_view digits)
 
 }  // namespace
 
-Auth::Auth(PasswordHasher &hasher, Clock clock, UserStorage &storage)
+Auth::Auth(PasswordHasher &hasher, Clock clock, AuthStorage &storage)
     : hasher_(hasher), clock_(std::move(clock)), storage_(storage)
 {
     const auto saved = storage_.load();
@@ -152,15 +152,12 @@ bool Auth::set_idle_timeout(nexus::InterfaceId interface, std::chrono::seconds t
         timeout > kMaxIdleTimeout) {
         return false;
     }
-    Data next = data_;
-    next.timeouts[interface] = timeout;
-    return commit(std::move(next));
+    return storage_.save_timeout(interface, timeout);
 }
 
 std::chrono::seconds Auth::idle_timeout(nexus::InterfaceId interface) const
 {
-    const auto it = data_.timeouts.find(interface);
-    return it == data_.timeouts.end() ? kDefaultIdleTimeout : it->second;
+    return storage_.load_timeout(interface);
 }
 
 bool Auth::allowed(UserId id, nexus::CommandId command)

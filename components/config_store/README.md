@@ -49,6 +49,19 @@ if (auto name = cfg::store().name_of(102)) {       /* "wifi.channel" */
 }
 ```
 
+## Per interface settings
+
+Name them `<module>.<setting>.<interface id>`. `config_per_interface.hpp`
+generates the entries, for all interfaces (1-9) or only the radio ports (1-3):
+
+```cpp
+static constexpr auto kItems = cfg::join_items(
+    std::array{cfg::Item{.key = "enabled", .type = cfg::Type::Bool}},
+    cfg::per_interface<"level", 1, 3>({.type = cfg::Type::Int, .max = 9}));
+
+const auto name = cfg::interface_setting("ports.level", 2);   /* "ports.level.2" */
+```
+
 ## Rules
 
 - Module names and keys can be any length. NVS allows 15 characters, so a longer

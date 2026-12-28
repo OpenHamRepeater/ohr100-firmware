@@ -4,7 +4,6 @@
  *   version(1)
  *   user count(1), then each: id(1) name(len 1) hash(len 1)
  *                             command count(2) commands(2 each)
- *   timeout count(1), then each: interface(1) seconds(2)
  */
 #include "auth.hpp"
 
@@ -70,10 +69,6 @@ std::vector<uint8_t> Auth::encode(const Data &data)
     *  P: password hash
     *  2: lumber of command entries (C)
     *  2*C: command ID(s)
-    * 1: number of timeouts
-    * (per timeout:)
-    *  1: interface ID
-    *  2: timeout length
     */
     put(out, kFormatVersion, 1);
     put(out, data.users.size(), 1);
@@ -85,11 +80,6 @@ std::vector<uint8_t> Auth::encode(const Data &data)
         for (const auto command : user.commands) {
             put(out, command, 2);
         }
-    }
-    put(out, data.timeouts.size(), 1);
-    for (const auto &[interface, timeout] : data.timeouts) {
-        put(out, interface, 1);
-        put(out, timeout.count(), 2);
     }
     return out;
 }
@@ -110,10 +100,6 @@ bool Auth::decode(const std::vector<uint8_t> &bytes, Data &data)
             user.commands.insert(static_cast<nexus::CommandId>(in.number(2)));
         }
         result.users[id] = std::move(user);
-    }
-    for (size_t count = in.number(1); in.ok && count > 0; count--) {
-        const auto interface = static_cast<nexus::InterfaceId>(in.number(1));
-        result.timeouts[interface] = std::chrono::seconds(in.number(2));
     }
     if (!in.ok || in.at != bytes.size() || !result.users.contains(kNobody) ||
         !result.users.contains(kAdmin)) {

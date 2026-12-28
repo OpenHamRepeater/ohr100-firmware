@@ -97,7 +97,16 @@ int main()
     CHECK(full && storage.saved.size() <= kMaxSavedBytes);
 
     CHECK(b.factory_reset() && !b.user_exists(9) && b.current_user(3) == kNobody);
-    CHECK(b.idle_timeout(2) == kDefaultIdleTimeout && b.login(3, kAdmin, "123456"));
+    CHECK(b.idle_timeout(2) == 90s && b.login(3, kAdmin, "123456"));   /* a setting */
+
+    /* Changed behind Auth's back, as from the web: applies at once. */
+    storage.timeouts[3] = 5s;
+    now += 5s;
+    CHECK(b.current_user(3) == kNobody);
+    CHECK(b.login(3, kAdmin, "123456"));
+    /* Timeouts are not part of the saved users. */
+    const auto users_only = storage.saved;
+    CHECK(b.set_idle_timeout(4, 60s) && storage.saved == users_only);
 
     /* Damaged data of any length gives the factory defaults. */
     CHECK(b.create_user(9));

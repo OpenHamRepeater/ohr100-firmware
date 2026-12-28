@@ -52,14 +52,18 @@ public:
     virtual bool matches(std::string_view password, std::string_view hash) = 0;
 };
 
-/* Where users, permissions and timeouts are kept. */
-class UserStorage {
+/* Where Auth keeps what must survive a restart. */
+class AuthStorage {
 public:
-    virtual ~UserStorage() = default;
+    virtual ~AuthStorage() = default;
     /* Empty if nothing has been saved. */
     virtual std::vector<uint8_t> load() = 0;
     /* All or nothing. */
     virtual bool save(const std::vector<uint8_t> &data) = 0;
+
+    /* Each interface's idle timeout is its own setting. */
+    virtual std::chrono::seconds load_timeout(nexus::InterfaceId interface) = 0;
+    virtual bool save_timeout(nexus::InterfaceId interface, std::chrono::seconds timeout) = 0;
 };
 
 /* Monotonic time. */
@@ -70,9 +74,10 @@ public:
     /* Loads what was saved. With nothing saved, or if it cannot be read, starts
      * from the factory defaults: nobody, and admin allowed everything with
      * kFactoryAdminPassword. */
-    Auth(PasswordHasher &hasher, Clock clock, UserStorage &storage);
+    Auth(PasswordHasher &hasher, Clock clock, AuthStorage &storage);
 
-    /* Back to the factory defaults; also ends all sessions. */
+    /* Users and permissions go back to the factory defaults and all sessions
+     * end. Idle timeouts are settings, and are kept. */
     bool factory_reset();
 
     /* These, and set_idle_timeout(), return false and change nothing if the
@@ -90,6 +95,7 @@ public:
     UserId current_user(nexus::InterfaceId interface);
     /* Zero means never. */
     bool set_idle_timeout(nexus::InterfaceId interface, std::chrono::seconds timeout);
+    /* Read from storage each time, so changes made elsewhere apply at once. */
     std::chrono::seconds idle_timeout(nexus::InterfaceId interface) const;
 
     /* Whether the interface's user, or nobody, has the permission. Login and
@@ -110,7 +116,6 @@ private:
 
     struct Data {
         std::map<UserId, User> users;
-        std::map<nexus::InterfaceId, std::chrono::seconds> timeouts;
     };
 
     Data factory_data();
@@ -123,7 +128,7 @@ private:
 
     PasswordHasher &hasher_;
     Clock clock_;
-    UserStorage &storage_;
+    AuthStorage &storage_;
     Data data_;
     std::map<nexus::InterfaceId, Session> sessions_;
 };
