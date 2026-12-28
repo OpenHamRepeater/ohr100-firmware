@@ -4,10 +4,12 @@ idf_component_register(
         "auth_commands.cpp"
         "auth_device.cpp"
         "auth_format.cpp"
+        "auth_records.cpp"
         "auth.cpp"
     INCLUDE_DIRS "include"
     REQUIRES command_nexus
     PRIV_REQUIRES
+        cjson
         config_store
         esp_timer
         mbedtls

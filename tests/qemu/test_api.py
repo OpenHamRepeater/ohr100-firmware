@@ -68,7 +68,7 @@ def test_patch_needs_json_content_type(device):
 
 
 def test_oversized_patch(device):
-    reply = device.http("PATCH", "/api/v1/config", "x" * 5000,
+    reply = device.http("PATCH", "/api/v1/config", "x" * 30000,
                         {"Content-Type": "application/json"})
     assert reply.status == 413
     assert device.http("GET", "/api/v1/status").status == 200

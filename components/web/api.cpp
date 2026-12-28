@@ -16,7 +16,7 @@
 namespace web {
 namespace {
 
-constexpr size_t kMaxBody = 4096;
+constexpr size_t kMaxBody = 24576;   /* room for every user */
 
 using Json = std::unique_ptr<cJSON, decltype(&cJSON_Delete)>;
 using Handler = esp_err_t (*)(httpd_req_t *);

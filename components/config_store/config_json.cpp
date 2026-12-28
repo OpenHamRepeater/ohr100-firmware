@@ -86,9 +86,9 @@ Result<std::string> Store::export_json(std::optional<std::string_view> only) con
     bool ok = root && cJSON_AddNumberToObject(root.get(), "format", JsonFormatVersion);
 
     for (const Module &module : modules_) {
-        /* A module holding only blobs has nothing to show. */
+        /* A module holding only private blobs has nothing to show. */
         const bool hidden = std::ranges::all_of(module.items, [](const Item &item) {
-            return item.type == Type::Blob;
+            return item.type == Type::Blob && !item.json;
         });
         if (!ok || hidden || (only && *only != module.name)) {
             continue;
@@ -98,6 +98,10 @@ Result<std::string> Store::export_json(std::optional<std::string_view> only) con
         for (const Item &item : module.items) {
             if (ok && item.type != Type::Blob) {
                 ok = add_value(object, item.key, current({&module, &item}));
+            } else if (ok && item.json) {
+                const Value blob = current({&module, &item});
+                cJSON *value = item.json->to_json(std::get<Bytes>(blob));
+                ok = value && cJSON_AddItemToObject(object, item.key, value);
             }
         }
     }
@@ -139,9 +143,17 @@ Result<> Store::import_json(const std::string &json)
             if (item == module->items.end()) {
                 return fail("Unknown key \"" + name + "\"");
             }
-            /* Even null: resetting could undo what guards the device. */
             if (item->type == Type::Blob) {
-                return fail(name + " cannot be imported");
+                /* Even null: resetting could undo what guards the device. */
+                if (!item->json || cJSON_IsNull(entry)) {
+                    return fail(name + " cannot be imported");
+                }
+                auto blob = item->json->from_json(entry);
+                if (!blob) {
+                    return fail(name + ": " + blob.error());
+                }
+                changes.push_back({name, std::move(*blob)});
+                continue;
             }
             std::optional<Value> value = to_value(item->type, entry);
             if (!value) {

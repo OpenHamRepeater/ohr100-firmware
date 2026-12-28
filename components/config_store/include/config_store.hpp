@@ -26,12 +26,14 @@
 
 #include "esp_err.h"
 
+struct cJSON;
+
 namespace cfg {
 
 /* Stored as NVS u8, i32, string and blob entries.
  *
- * Blob is for a component's own binary data. It is left out of export, and
- * import and text access refuse it, so only code can read or change it. */
+ * Blob is for a component's own binary data. It has no text form. It is left
+ * out of export and refused by import unless its Item gives it a BlobJson. */
 enum class Type : uint8_t { Bool, Int, Str, Blob };
 
 /* A setting's value. std::monostate in a Change means "back to the default". */
@@ -42,6 +44,15 @@ inline constexpr size_t kMaxStringLength = 255;
 /* NVS limit for namespaces and keys. Longer names are hashed to fit. */
 inline constexpr size_t kMaxNvsNameLength = 15;
 
+/* How a blob appears in export and import. */
+struct BlobJson {
+    /* A new object the caller owns, or nullptr on failure. The blob is empty if
+     * nothing has been saved. */
+    cJSON *(*to_json)(const Bytes &blob);
+    /* The blob to save, or why the JSON is not acceptable. */
+    std::expected<Bytes, std::string> (*from_json)(const cJSON *json);
+};
+
 struct Item {
     const char *key = nullptr;  /* JSON and NVS key; may be a path like "a.b" */
     Type type = Type::Bool;
@@ -50,6 +61,7 @@ struct Item {
     int32_t min = 0, max = 0;   /* Int: value range. Str, Blob: length in bytes */
     /* Optional extra string check. Returns nullptr if OK, else what is wrong. */
     const char *(*check)(std::string_view value) = nullptr;
+    const BlobJson *json = nullptr;     /* Blob only */
 };
 
 struct Module {

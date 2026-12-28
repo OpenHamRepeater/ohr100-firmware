@@ -1,5 +1,5 @@
 /*
- * Users, permissions and login sessions. Held in memory only for now.
+ * Users, permissions and login sessions.
  *
  * Not thread safe: call it with the nexus ExecutionLock held, including
  * end_session() when a transport disconnects.
@@ -7,6 +7,7 @@
 #pragma once
 
 #include <chrono>
+#include <expected>
 #include <functional>
 #include <map>
 #include <set>
@@ -66,8 +67,23 @@ public:
     virtual bool save_timeout(nexus::InterfaceId interface, std::chrono::seconds timeout) = 0;
 };
 
+/* One user as written in an export or import. */
+struct UserRecord {
+    int id = 0;
+    std::string name = {};
+    std::string password = {};      /* "" for none */
+    std::vector<int> commands = {};
+};
+
+/* Exports show this in place of a password, and imports refuse it. Passwords of
+ * only zeros are never valid. */
+inline constexpr std::string_view kRedactedPassword = "000000";
+
 /* Monotonic time. */
 using Clock = std::function<std::chrono::milliseconds()>;
+
+/* 4 to 16 digits, not all zeros. */
+bool valid_password(std::string_view digits);
 
 class Auth final : public nexus::Authorizer {
 public:
@@ -75,6 +91,13 @@ public:
      * from the factory defaults: nobody, and admin allowed everything with
      * kFactoryAdminPassword. */
     Auth(PasswordHasher &hasher, Clock clock, AuthStorage &storage);
+
+    /* The users in saved data, with passwords redacted. Empty or unreadable
+     * data gives the factory defaults, as Auth would use. */
+    static std::vector<UserRecord> export_users(const std::vector<uint8_t> &saved);
+    /* Data to save that replaces every user, or what is wrong. */
+    static std::expected<std::vector<uint8_t>, std::string> import_users(
+        const std::vector<UserRecord> &records, PasswordHasher &hasher);
 
     /* Users and permissions go back to the factory defaults and all sessions
      * end. Idle timeouts are settings, and are kept. */
@@ -87,7 +110,7 @@ public:
     bool set_password(UserId id, std::string_view digits);      /* not nobody */
     bool grant_command(UserId id, nexus::CommandId command);
     bool revoke_command(UserId id, nexus::CommandId command);
-    bool user_exists(UserId id) const { return data_.users.contains(id); }
+    bool user_exists(UserId id);
 
     bool login(nexus::InterfaceId interface, UserId id, std::string_view password);
     void end_session(nexus::InterfaceId interface);
@@ -118,7 +141,10 @@ private:
         std::map<UserId, User> users;
     };
 
-    Data factory_data();
+    static Data factory_data(std::string admin_hash);
+    /* Pick up saved data that something else changed, such as an import. All
+     * sessions then end. */
+    void refresh();
     static std::vector<uint8_t> encode(const Data &data);
     static bool decode(const std::vector<uint8_t> &bytes, Data &data);
     /* Save next, and only then start using it. */
@@ -130,6 +156,7 @@ private:
     Clock clock_;
     AuthStorage &storage_;
     Data data_;
+    std::vector<uint8_t> saved_;    /* what data_ came from */
     std::map<nexus::InterfaceId, Session> sessions_;
 };
 

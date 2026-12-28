@@ -10,8 +10,8 @@ Typed settings in NVS. Each setting is one NVS entry:
 
 Code, serial and JSON all use the name.
 
-`Type::Blob` holds a component's own binary data. It is not exported, imported
-or readable as text.
+`Type::Blob` holds a component's own binary data. It is never readable as text,
+and is exported and imported only if its item provides a `BlobJson`.
 
 ## Adding a module
 

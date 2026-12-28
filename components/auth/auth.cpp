@@ -3,31 +3,49 @@
 #include <algorithm>
 
 namespace auth {
-namespace {
 
 bool valid_password(std::string_view digits)
 {
+    /* valid password must:
+     * be within min and max number of digits
+     * consist of characters `0` through `9`
+     * not be all `0`
+    */
     return digits.size() >= kMinPasswordDigits && digits.size() <= kMaxPasswordDigits &&
-           std::ranges::all_of(digits, [](char c) { return c >= '0' && c <= '9'; });
+           std::ranges::all_of(digits, [](char c) { return c >= '0' && c <= '9'; }) &&
+           digits.find_first_not_of('0') != std::string_view::npos;
 }
-
-}  // namespace
 
 Auth::Auth(PasswordHasher &hasher, Clock clock, AuthStorage &storage)
     : hasher_(hasher), clock_(std::move(clock)), storage_(storage)
 {
-    const auto saved = storage_.load();
-    if (saved.empty() || !decode(saved, data_)) {
-        data_ = factory_data();
+    saved_ = storage_.load();
+    if (saved_.empty() || !decode(saved_, data_)) {
+        data_ = factory_data(hasher_.hash(kFactoryAdminPassword));
     }
 }
 
-Auth::Data Auth::factory_data()
+// TODO this seems really expensive. We should only need to load from config_store on boot and then update config_store and in-memory data on an import
+void Auth::refresh()
+{
+    auto saved = storage_.load();
+    if (saved == saved_) {
+        return;
+    }
+    if (saved.empty() || !decode(saved, data_)) {
+        data_ = factory_data(hasher_.hash(kFactoryAdminPassword));
+    }
+    saved_ = std::move(saved);
+    sessions_.clear();
+}
+
+// TODO why does this need to take an already hashed password (and thus duplicate the hashing all over the place) instead of hashing it in this function?
+Auth::Data Auth::factory_data(std::string admin_hash)
 {
     Data data;
     data.users[kNobody] = {.name = "nobody"};
     data.users[kAdmin] = {.name = "admin",
-                          .password_hash = hasher_.hash(kFactoryAdminPassword),
+                          .password_hash = std::move(admin_hash),
                           .commands = {kAll}};
     return data;
 }
@@ -39,12 +57,14 @@ bool Auth::commit(Data next)
         return false;
     }
     data_ = std::move(next);
+    saved_ = bytes;
     return true;
 }
 
 bool Auth::factory_reset()
 {
-    if (!commit(factory_data())) {
+    refresh();
+    if (!commit(factory_data(hasher_.hash(kFactoryAdminPassword)))) {
         return false;
     }
     sessions_.clear();
@@ -55,6 +75,12 @@ Auth::User *Auth::find(UserId id)
 {
     const auto it = data_.users.find(id);
     return it == data_.users.end() ? nullptr : &it->second;
+}
+
+bool Auth::user_exists(UserId id)
+{
+    refresh();
+    return data_.users.contains(id);
 }
 
 bool Auth::create_user(UserId id, std::string_view name)
@@ -86,6 +112,7 @@ bool Auth::remove_user(UserId id)
 
 bool Auth::set_password(UserId id, std::string_view digits)
 {
+    refresh();
     User *user = find(id);
     if (!user || id == kNobody || !valid_password(digits)) {
         return false;
@@ -107,6 +134,7 @@ bool Auth::grant_command(UserId id, nexus::CommandId command)
 
 bool Auth::revoke_command(UserId id, nexus::CommandId command)
 {
+    refresh();
     Data next = data_;
     const auto user = next.users.find(id);
     if (user == next.users.end() || user->second.commands.erase(command) == 0) {
@@ -117,6 +145,7 @@ bool Auth::revoke_command(UserId id, nexus::CommandId command)
 
 bool Auth::login(nexus::InterfaceId interface, UserId id, std::string_view password)
 {
+    refresh();
     const User *user = find(id);
     /* A failed attempt leaves any existing session alone. */
     if (!nexus::is_valid_interface(interface) || !user || user->password_hash.empty() ||
@@ -134,6 +163,7 @@ void Auth::end_session(nexus::InterfaceId interface)
 
 UserId Auth::current_user(nexus::InterfaceId interface)
 {
+    refresh();
     const auto it = sessions_.find(interface);
     if (it == sessions_.end()) {
         return kNobody;

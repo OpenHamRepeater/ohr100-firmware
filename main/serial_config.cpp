@@ -17,8 +17,9 @@ namespace {
 // TODO add command to list out all IDs and their module.name description
 
 constexpr auto kUart = static_cast<uart_port_t>(CONFIG_ESP_CONSOLE_UART_NUM);
-constexpr size_t kMaxLine = 511;
-constexpr size_t kMaxJson = 8192;
+/* An export lists each user's commands on one line, so lines can be long. */
+constexpr size_t kMaxLine = 12288;
+constexpr size_t kMaxJson = 24576;
 
 /* Read one line, echoing it. Returns false if it was too long. */
 bool read_line(std::string &line)

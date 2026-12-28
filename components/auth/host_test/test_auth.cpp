@@ -121,6 +121,49 @@ int main()
     Auth d(hasher, [&] { return now; }, storage);
     CHECK(!d.user_exists(9));
 
+    /* Export redacts; no saved data means the factory users. */
+    const auto factory = Auth::export_users({});
+    CHECK(factory.size() == 2 && factory[0].id == 0 && factory[0].password.empty());
+    CHECK(factory[1].name == "admin" && factory[1].password == "000000" &&
+          factory[1].commands == std::vector<int>{0});
+    CHECK(!Auth::import_users(factory, hasher));    /* redacted */
+
+    CHECK(!b.set_password(kAdmin, "0000") && !b.set_password(kAdmin, "000000"));
+
+    const UserRecord nobody{.id = 0, .name = "nobody"};
+    const UserRecord admin{.id = 1, .name = "admin", .password = "2468", .commands = {0}};
+    const UserRecord op{.id = 7, .name = "op", .password = "1357", .commands = {300, 1}};
+    const auto built = Auth::import_users({nobody, admin, op}, hasher);
+    CHECK(built.has_value());
+    const auto again = Auth::export_users(*built);
+    CHECK(again.size() == 3 && again[2].name == "op" && again[2].password == "000000" &&
+          again[2].commands == (std::vector<int>{1, 300}));
+
+    const auto refused = [&](std::vector<UserRecord> records) {
+        const auto result = Auth::import_users(records, hasher);
+        return !result && !result.error().empty();
+    };
+    CHECK(refused({}) && refused({nobody}) && refused({admin}));
+    CHECK(refused({nobody, {.id = 1, .name = "admin"}}));       /* no password */
+    CHECK(refused({nobody, admin, admin}));
+    for (const UserRecord &bad :
+         {UserRecord{.id = 100}, UserRecord{.id = -1}, UserRecord{.id = 263},
+          UserRecord{.id = 2, .name = std::string(33, 'a')},
+          UserRecord{.id = 2, .password = "0000"}, UserRecord{.id = 2, .password = "12"},
+          UserRecord{.id = 2, .commands = {1000}},
+          UserRecord{.id = 2, .commands = {-1}}}) {
+        CHECK(refused({nobody, admin, bad}));
+    }
+    CHECK(refused({{.id = 0, .password = "1234"}, admin}));
+
+    /* Data replaced from outside takes effect at once and ends sessions. */
+    CHECK(b.login(3, kAdmin, "123456"));
+    storage.saved = *built;
+    CHECK(b.current_user(3) == kNobody);
+    CHECK(!b.login(3, kAdmin, "123456") && b.login(3, 7, "1357") && b.may_run(3, 300));
+    CHECK(b.grant_command(7, 301));         /* our own change keeps the session */
+    CHECK(b.current_user(3) == 7 && b.may_run(3, 301));
+
     std::printf("%d failures\n", failures);
     return failures != 0;
 }
