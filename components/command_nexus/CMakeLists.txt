@@ -1,6 +1,9 @@
-# Plain C++ with no IDF or FreeRTOS calls, so it can also be tested on a PC.
+# The .cpp files are plain C++ so they can be tested on a PC. FreeRTOS use is
+# confined to freertos_lock.*.
 idf_component_register(
     SRCS
+        "freertos_lock.cpp"
+        "nexus.cpp"
         "parser.cpp"
         "registry.cpp"
     INCLUDE_DIRS "include"

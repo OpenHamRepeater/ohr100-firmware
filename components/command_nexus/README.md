@@ -3,8 +3,16 @@
 Command parsing and dispatch for all interfaces. See
 `References/command_nexus_implementation_plan.md`.
 
-So far this holds the shared types, the command-mode parser and the command
-registry. Nothing calls them yet.
+So far this holds the parser, the registry and dispatch. No interface uses them
+yet, and there is no Auth.
+
+## Dispatch
+
+Each interface has a `Nexus`. `submit()` parses the command, takes the shared
+`ExecutionLock` (or returns `BUSY`), checks the `Authorizer` (for the command,
+and for `001` if it targets another interface), runs the handler on the calling
+task and releases the lock before returning. Handlers must not
+call `submit()`. Firmware uses `FreeRtosLock`.
 
 ## Command mode
 

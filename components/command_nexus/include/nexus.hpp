@@ -1,0 +1,37 @@
+/* One per interface: takes a complete command and returns its result. */
+#pragma once
+
+#include <chrono>
+#include <string_view>
+
+#include "authorizer.hpp"
+#include "command_registry.hpp"
+#include "execution_lock.hpp"
+
+namespace nexus {
+
+inline constexpr std::chrono::milliseconds kDefaultBusyTimeout{2000};
+
+class Nexus {
+public:
+    /* The registry, lock and authorizer are shared by all instances and must
+     * outlive them. id must be a valid interface. */
+    Nexus(InterfaceId id, const CommandRegistry &registry, ExecutionLock &lock,
+          Authorizer &authorizer,
+          std::chrono::milliseconds busy_timeout = kDefaultBusyTimeout);
+
+    /* Run one command on the calling task. The lock is free again on return,
+     * so the caller can safely do slow output with the result. */
+    CommandResult submit(std::string_view input);
+
+    InterfaceId id() const noexcept { return id_; }
+
+private:
+    const InterfaceId id_;
+    const CommandRegistry &registry_;
+    ExecutionLock &lock_;
+    Authorizer &authorizer_;
+    const std::chrono::milliseconds busy_timeout_;
+};
+
+}  // namespace nexus
