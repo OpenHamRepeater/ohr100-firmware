@@ -210,8 +210,7 @@ class Device:
     def configure(self, module: str, **values):
         """Change settings through the REST API."""
         reply = self.http("PATCH", "/api/v1/config", {"format": 1, module: values})
-        assert reply.status == 204
-        assert reply.text
+        assert reply.status == 204, reply.text
 
     def dns_lookup(self, name: str, timeout: float = 2) -> str | None:
         """Ask the device's DNS server for an A record. None if it stays silent."""

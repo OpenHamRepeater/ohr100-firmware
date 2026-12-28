@@ -68,6 +68,12 @@ const char *check_value(const Item &item, const Value &value)
         const int32_t *i = std::get_if<int32_t>(&value);
         return i && *i >= item.min && *i <= item.max ? nullptr : "is out of range";
     }
+    case Type::Blob: {
+        const Bytes *bytes = std::get_if<Bytes>(&value);
+        return bytes && bytes->size() >= static_cast<size_t>(item.min) &&
+               bytes->size() <= static_cast<size_t>(item.max)
+                   ? nullptr : "has the wrong length";
+    }
     case Type::Str:
         break;
     }
@@ -88,6 +94,7 @@ Value default_value(const Item &item)
     case Type::Bool: return item.def_int != 0;
     case Type::Int:  return item.def_int;
     case Type::Str:  return std::string(item.def_str);
+    case Type::Blob: return Bytes{};
     }
     return {};
 }
@@ -127,6 +134,16 @@ std::optional<Value> read_stored(const char *name_space, const Item &item)
             }
             break;
         }
+        case Type::Blob: {
+            size_t size = 0;
+            err = nvs_get_blob(nvs.handle(), key.c_str(), nullptr, &size);
+            if (err == ESP_OK) {
+                Bytes bytes(size);
+                err = nvs_get_blob(nvs.handle(), key.c_str(), bytes.data(), &size);
+                value = std::move(bytes);
+            }
+            break;
+        }
         }
     }
     if (err != ESP_OK && err != ESP_ERR_NVS_NOT_FOUND) {
@@ -155,6 +172,8 @@ esp_err_t write_stored(const char *name_space, const Item &item, const Value &va
     } else {
         if (const std::string *text = std::get_if<std::string>(&value)) {
             err = nvs_set_str(nvs.handle(), key.c_str(), text->c_str());
+        } else if (const Bytes *bytes = std::get_if<Bytes>(&value)) {
+            err = nvs_set_blob(nvs.handle(), key.c_str(), bytes->data(), bytes->size());
         } else if (const bool *flag = std::get_if<bool>(&value)) {
             err = nvs_set_u8(nvs.handle(), key.c_str(), *flag);
         } else {
@@ -330,6 +349,9 @@ Result<std::string> Store::get_text(std::string_view name, bool remote) const
     if (!entry) {
         return unknown(name);
     }
+    if (entry->item->type == Type::Blob) {
+        return fail(ESP_ERR_NOT_SUPPORTED, std::string(name) + " has no text form");
+    }
     if (remote && (entry->item->flags & fSecret)) {
         return fail(ESP_ERR_NOT_ALLOWED, std::string(name) + " cannot be read remotely");
     }
@@ -350,6 +372,9 @@ Result<> Store::set_text(std::string_view name, bool remote, std::string_view te
         return unknown(name);
     }
     const Item *item = entry->item;
+    if (item->type == Type::Blob) {
+        return fail(ESP_ERR_NOT_SUPPORTED, std::string(name) + " has no text form");
+    }
     if (remote && (item->flags & fSecret)) {
         return fail(ESP_ERR_NOT_ALLOWED, std::string(name) + " cannot be set remotely");
     }

@@ -28,11 +28,15 @@
 
 namespace cfg {
 
-/* Stored as NVS u8, i32 and string entries. */
-enum class Type : uint8_t { Bool, Int, Str };
+/* Stored as NVS u8, i32, string and blob entries.
+ *
+ * Blob is for a component's own binary data. It is left out of export, and
+ * import and text access refuse it, so only code can read or change it. */
+enum class Type : uint8_t { Bool, Int, Str, Blob };
 
 /* A setting's value. std::monostate in a Change means "back to the default". */
-using Value = std::variant<std::monostate, bool, int32_t, std::string>;
+using Bytes = std::vector<uint8_t>;
+using Value = std::variant<std::monostate, bool, int32_t, std::string, Bytes>;
 
 using Flag = uint32_t; // TODO right size this once the number of flags is decided
 using CfgNum = uint16_t;
@@ -52,7 +56,7 @@ struct Item {
     Flag flags = 0;
     int32_t def_int = 0;        /* Default for Int and Bool */
     const char *def_str = "";   /* Default for Str */
-    int32_t min = 0, max = 0;   /* Int: value range. Str: length in bytes */
+    int32_t min = 0, max = 0;   /* Int: value range. Str, Blob: length in bytes */
     /* Optional extra string check. Returns nullptr if OK, else what is wrong. */
     const char *(*check)(std::string_view value) = nullptr;
 };
@@ -85,7 +89,7 @@ public:
     esp_err_t add_module(Module module);
 
     /* The current value (saved, or else the default).
-     * T is bool, int32_t or std::string. */
+     * T is bool, int32_t, std::string, or Bytes. */
     template <typename T>
     std::expected<T, esp_err_t> get(std::string_view name) const;
 

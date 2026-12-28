@@ -121,9 +121,9 @@ bool register_commands(nexus::CommandRegistry &registry, Auth &auth)
             if (!tens) {
                 return bad_argument();
             }
-            auth.set_idle_timeout(parsed->target.value_or(source),
-                                  std::chrono::seconds(*tens * 10));
-            return CommandResult::success("Timeout set");
+            return done(auth.set_idle_timeout(parsed->target.value_or(source),
+                                              std::chrono::seconds(*tens * 10)),
+                        "Timeout set");
         },
         target_after<kTimeoutWidth>);
     add(command::kGetIdleTimeout, "get login idle timeout",

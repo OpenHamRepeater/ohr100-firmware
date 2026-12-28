@@ -21,7 +21,8 @@ int main()
 {
     FakeHasher hasher;
     std::chrono::milliseconds now{0};
-    Auth a(hasher, [&] { return now; });
+    MemoryStorage storage;
+    Auth a(hasher, [&] { return now; }, storage);
     nexus::CommandRegistry registry;
     NoLock lock;
     CHECK(register_commands(registry, a));
@@ -60,13 +61,13 @@ int main()
     CHECK(ok(radio, "102") && a.current_user(1) == kNobody);
 
     /* Idle timeout: own interface, or the one named by the last digit. */
-    CHECK(uart.submit("110").message == "3");
-    CHECK(ok(uart, "109 006"));
-    CHECK(ok(uart, "109 000 2"));
+    CHECK(uart.submit("109").message == "3");
+    CHECK(ok(uart, "108 006"));
+    CHECK(ok(uart, "108 000 2"));
     CHECK(a.idle_timeout(4) == 60s && a.idle_timeout(2) == 0s);
-    CHECK(uart.submit("110 2").message == "0");
-    CHECK(!ok(uart, "109 6"));
-    CHECK(!ok(uart, "109 0060"));               /* 0 is not an interface */
+    CHECK(uart.submit("109 2").message == "0");
+    CHECK(!ok(uart, "108 6"));
+    CHECK(!ok(uart, "108 0060"));               /* 0 is not an interface */
 
     /* get_target_interface agrees with the handlers. */
     const auto target = [&](nexus::CommandId id, const char *args) {
@@ -79,14 +80,14 @@ int main()
     CHECK(target(command::kGetIdleTimeout, "5") == 5);
 
     /* Without 001 a user can use these on their own interface only. */
-    CHECK(ok(uart, "106 109 07") && ok(uart, "106 110 07"));
+    CHECK(ok(uart, "106 108 07") && ok(uart, "106 109 07"));
     CHECK(ok(radio, "101077777"));
-    CHECK(ok(radio, "110") && ok(radio, "1101") && ok(radio, "1090061"));
-    CHECK(code(radio, "1102") == ErrorCode::NotAuthorized);
-    CHECK(code(radio, "1090092") == ErrorCode::NotAuthorized);
+    CHECK(ok(radio, "109") && ok(radio, "1091") && ok(radio, "1080061"));
+    CHECK(code(radio, "1092") == ErrorCode::NotAuthorized);
+    CHECK(code(radio, "1080092") == ErrorCode::NotAuthorized);
     CHECK(a.idle_timeout(2) == 0s);             /* unchanged */
     CHECK(ok(uart, "106 001 07"));
-    CHECK(ok(radio, "1102") && ok(radio, "1090092"));
+    CHECK(ok(radio, "1092") && ok(radio, "1080092"));
     CHECK(a.idle_timeout(2) == 90s);
     CHECK(ok(radio, "102"));
 

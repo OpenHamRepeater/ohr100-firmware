@@ -1,8 +1,10 @@
 # auth
 
 Users, command permissions and login sessions. It implements the
-nexus `Authorizer`. Nothing is saved yet, and passwords are hashed by whatever
-`PasswordHasher` it is given; the firmware one comes with storage.
+nexus `Authorizer`. `auth::start()` runs it on the device: users, permissions
+and idle timeouts are saved as one blob, `auth.users`, with salted password
+hashes. A new or factory reset device has `admin` with password `123456`.
+Sessions are not saved. Saved data is limited to 4000 bytes.
 
 - A logged in user also has whatever `nobody` is allowed.
 - Everyone may always log in and out, whatever the permission lists say.

@@ -34,7 +34,7 @@ Interacting with an interface other than the one a command came in on also needs
 
 #### Recovering from broken permissions
 
-If you get into a situation where permissions are removed from a user and you can't access any user with sufficient permissions to add new permissions, you can press and hold the "USER RESET" button inside the controller for more than 10 seconds. This will reset users and permissions to factory defaults ("admin" can do anything, "nobody" can only login and logout; default password). It will not alter any other settings. It will also logout all interfaces.
+If you get into a situation where permissions are removed from a user and you can't access any user with sufficient permissions to add new permissions, you can press and hold the "USER RESET" button inside the controller for more than 10 seconds. This will reset users and permissions to factory defaults ("admin" can do anything, "nobody" can only login and logout; default password "123456"). It will not alter any other settings. It will also logout all interfaces.
 
 ## basic serial and DTMF
 

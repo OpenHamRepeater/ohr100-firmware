@@ -122,6 +122,9 @@ void value_command(std::string_view command, std::optional<std::string_view> res
         } else {
             printf("ERR %s\n", result.error().message.c_str());
         }
+    /* reset. Only for settings with a text form, not stored data. */
+    } else if (const auto value = config.get_text(name, false); !value) {
+        printf("%s\n", esp_err_to_name(value.error().code));
     } else {
         const auto result = config.reset(name);
         printf("%s\n", result ? "OK" : esp_err_to_name(result.error().code));

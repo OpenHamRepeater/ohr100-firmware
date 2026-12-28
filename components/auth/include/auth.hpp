@@ -12,6 +12,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "authorizer.hpp"
 
@@ -37,6 +38,12 @@ inline constexpr size_t kMinPasswordDigits = 4;
 inline constexpr size_t kMaxPasswordDigits = 16;
 inline constexpr size_t kMaxNameLength = 32;
 inline constexpr std::chrono::seconds kDefaultIdleTimeout{30};
+inline constexpr std::chrono::seconds kMaxIdleTimeout{65535};
+
+/* Admin's password on a new or factory reset device. */
+inline constexpr std::string_view kFactoryAdminPassword = "123456";
+/* Saved data limit. NVS is small and rewrites the whole entry. */
+inline constexpr size_t kMaxSavedBytes = 4000;
 
 class PasswordHasher {
 public:
@@ -45,29 +52,44 @@ public:
     virtual bool matches(std::string_view password, std::string_view hash) = 0;
 };
 
+/* Where users, permissions and timeouts are kept. */
+class UserStorage {
+public:
+    virtual ~UserStorage() = default;
+    /* Empty if nothing has been saved. */
+    virtual std::vector<uint8_t> load() = 0;
+    /* All or nothing. */
+    virtual bool save(const std::vector<uint8_t> &data) = 0;
+};
+
 /* Monotonic time. */
 using Clock = std::function<std::chrono::milliseconds()>;
 
 class Auth final : public nexus::Authorizer {
 public:
-    /* Starts with nobody, and admin allowed everything but with no password,
-     * so admin cannot log in until one is set. */
-    Auth(PasswordHasher &hasher, Clock clock);
+    /* Loads what was saved. With nothing saved, or if it cannot be read, starts
+     * from the factory defaults: nobody, and admin allowed everything with
+     * kFactoryAdminPassword. */
+    Auth(PasswordHasher &hasher, Clock clock, UserStorage &storage);
 
-    /* These return false, changing nothing, if the request is not valid. */
+    /* Back to the factory defaults; also ends all sessions. */
+    bool factory_reset();
+
+    /* These, and set_idle_timeout(), return false and change nothing if the
+     * request is not valid or cannot be saved. */
     bool create_user(UserId id, std::string_view name = {});
     bool remove_user(UserId id);    /* not nobody or admin; ends its sessions */
     bool set_password(UserId id, std::string_view digits);      /* not nobody */
     bool grant_command(UserId id, nexus::CommandId command);
     bool revoke_command(UserId id, nexus::CommandId command);
-    bool user_exists(UserId id) const { return users_.contains(id); }
+    bool user_exists(UserId id) const { return data_.users.contains(id); }
 
     bool login(nexus::InterfaceId interface, UserId id, std::string_view password);
     void end_session(nexus::InterfaceId interface);
     /* kNobody if logged out or timed out. */
     UserId current_user(nexus::InterfaceId interface);
     /* Zero means never. */
-    void set_idle_timeout(nexus::InterfaceId interface, std::chrono::seconds timeout);
+    bool set_idle_timeout(nexus::InterfaceId interface, std::chrono::seconds timeout);
     std::chrono::seconds idle_timeout(nexus::InterfaceId interface) const;
 
     /* Whether the interface's user, or nobody, has the permission. Login and
@@ -86,14 +108,24 @@ private:
         std::chrono::milliseconds last_active{};
     };
 
+    struct Data {
+        std::map<UserId, User> users;
+        std::map<nexus::InterfaceId, std::chrono::seconds> timeouts;
+    };
+
+    Data factory_data();
+    static std::vector<uint8_t> encode(const Data &data);
+    static bool decode(const std::vector<uint8_t> &bytes, Data &data);
+    /* Save next, and only then start using it. */
+    bool commit(Data next);
     User *find(UserId id);
     bool allowed(UserId id, nexus::CommandId command);
 
     PasswordHasher &hasher_;
     Clock clock_;
-    std::map<UserId, User> users_;
+    UserStorage &storage_;
+    Data data_;
     std::map<nexus::InterfaceId, Session> sessions_;
-    std::map<nexus::InterfaceId, std::chrono::seconds> timeouts_;
 };
 
 }  // namespace auth

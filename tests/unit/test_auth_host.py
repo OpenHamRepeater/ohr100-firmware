@@ -9,8 +9,8 @@ COMPONENTS = Path(__file__).parents[2] / "components"
 
 
 @pytest.mark.parametrize("program, sources", [
-    ("test_auth", ["auth.cpp"]),
-    ("test_auth_commands", ["auth.cpp", "auth_commands.cpp",
+    ("test_auth", ["auth.cpp", "auth_format.cpp"]),
+    ("test_auth_commands", ["auth.cpp", "auth_format.cpp", "auth_commands.cpp",
                             "../command_nexus/nexus.cpp",
                             "../command_nexus/parser.cpp",
                             "../command_nexus/registry.cpp"]),

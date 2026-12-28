@@ -63,6 +63,8 @@ std::optional<Value> to_value(Type type, const cJSON *json)
             }
         }
         break;
+    case Type::Blob:
+        break;      /* refused by import_json() */
     }
     return std::nullopt;
 }
@@ -85,13 +87,17 @@ Result<std::string> Store::export_json(std::optional<std::string_view> only,
     bool ok = root && cJSON_AddNumberToObject(root.get(), "format", JsonFormatVersion);
 
     for (const Module &module : modules_) {
-        if (!ok || (only && *only != module.name)) {
+        /* A module holding only blobs has nothing to show. */
+        const bool hidden = std::ranges::all_of(module.items, [](const Item &item) {
+            return item.type == Type::Blob;
+        });
+        if (!ok || hidden || (only && *only != module.name)) {
             continue;
         }
         cJSON *object = cJSON_AddObjectToObject(root.get(), module.name);
         ok = object != nullptr;
         for (const Item &item : module.items) {
-            if (ok && (include_secrets || !(item.flags & fSecret))) {
+            if (ok && item.type != Type::Blob && (include_secrets || !(item.flags & fSecret))) {
                 ok = add_value(object, item.key, current({&module, &item}));
             }
         }
@@ -133,6 +139,10 @@ Result<> Store::import_json(const std::string &json)
             const std::string name = std::string(module->name) + "." + entry->string;
             if (item == module->items.end()) {
                 return fail("Unknown key \"" + name + "\"");
+            }
+            /* Even null: resetting could undo what guards the device. */
+            if (item->type == Type::Blob) {
+                return fail(name + " cannot be imported");
             }
             std::optional<Value> value = to_value(item->type, entry);
             if (!value) {

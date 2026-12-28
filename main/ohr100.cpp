@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <inttypes.h>
 
+#include "auth_device.hpp"
 #include "sdkconfig.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -30,6 +31,7 @@ extern "C" void app_main(void)
     ESP_ERROR_CHECK(nvs_err);
 
     /* Each feature registers its own settings as it starts. */
+    auth::start();      /* first: it adds settings before other tasks start */
     ESP_ERROR_CHECK(net::start());
     ESP_ERROR_CHECK(web::start());
     ESP_ERROR_CHECK(serial::start());

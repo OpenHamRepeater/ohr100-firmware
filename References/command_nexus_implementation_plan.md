@@ -245,6 +245,8 @@ Login and logout run immediately, like other commands. The permission check and 
 
 The web API requires a username and password from the same user store as every other interface. Web writes take the execution mutex. How command permissions apply to web settings access is open (Section 15.1).
 
+Users, permissions and idle timeouts are saved through `config_store` as a blob, which is never exported or imported. A new or factory reset device has the admin password `123456`.
+
 ## 7. Interface model and command completion
 
 ### 7.1 Interface IDs
@@ -529,7 +531,6 @@ The architecture is settled; the following values/details can be selected and do
 
 ### 15.1 Open design questions
 
-- Default admin password, and whether it must be changed before use.
 - Lockout after repeated bad login attempts (requirement F-44).
 - Whether transmitter disable may be refused with `BUSY`.
 - How command permissions apply to the web API, which reads and writes settings by name.

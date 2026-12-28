@@ -6,10 +6,12 @@ Typed settings in NVS. Each setting is one NVS entry:
 |---|---|---|
 | namespace | module name, hashed if too long | `auth` |
 | key | item key, hashed if too long | `ssid` |
-| type | item type: `string`, `i32`, or `u8` for bool | `string` |
+| type | item type: `string`, `i32`, `u8` for bool, or `blob` | `string` |
 
-Code, serial and JSON use the name. The optional `dtmf_id` number is only for
-DTMF commands.
+Code, serial and JSON all use the name.
+
+`Type::Blob` holds a component's own binary data. It is not exported, imported
+or readable as text.
 
 ## Adding a module
 
