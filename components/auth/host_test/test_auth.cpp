@@ -1,0 +1,67 @@
+#include <cstdio>
+
+#include "fake_hasher.hpp"
+
+using namespace auth;
+using namespace std::chrono_literals;
+
+static int failures;
+#define CHECK(x) do { if (!(x)) { std::printf("FAIL line %d: %s\n", __LINE__, #x); failures++; } } while (0)
+
+int main()
+{
+    FakeHasher hasher;
+    std::chrono::milliseconds now{0};
+    Auth a(hasher, [&] { return now; });
+
+    /* Out of the box nothing is allowed and nobody can log in. */
+    CHECK(!a.may_run(4, 100) && !a.may_run(4, 1));
+    CHECK(!a.login(4, kAdmin, "") && !a.login(4, kNobody, ""));
+    CHECK(!a.set_password(kNobody, "1234"));
+    for (const char *bad : {"", "123", "12345678901234567", "12a4", "12 4"}) {
+        CHECK(!a.set_password(kAdmin, bad));
+    }
+
+    CHECK(a.set_password(kAdmin, "1234"));
+    CHECK(!a.login(4, kAdmin, "1235") && !a.login(0, kAdmin, "1234"));
+    CHECK(a.login(4, kAdmin, "1234"));
+    CHECK(a.current_user(4) == kAdmin && a.current_user(5) == kNobody);
+    CHECK(a.may_run(4, 999) && a.may_run(4, nexus::kOtherInterfaceCommandId));
+    CHECK(!a.may_run(5, 999));
+    CHECK(!a.login(4, kAdmin, "0000") && a.current_user(4) == kAdmin);
+
+    /* Idle timeout: allowed commands restart it, refused ones do not. */
+    now += 29s;
+    CHECK(a.may_run(4, 100));
+    now += 29s;
+    CHECK(a.current_user(4) == kAdmin);
+    now += 1s;
+    CHECK(a.current_user(4) == kNobody && !a.may_run(4, 100));
+
+    CHECK(a.create_user(7, "op") && !a.create_user(7) && !a.create_user(100));
+    CHECK(!a.remove_user(kAdmin) && !a.remove_user(kNobody) && !a.remove_user(8));
+    CHECK(a.set_password(7, "7777") && a.grant_command(7, 200));
+    CHECK(!a.grant_command(8, 100) && !a.grant_command(7, 1000));
+    a.grant_command(kNobody, 100);
+
+    CHECK(a.login(1, 7, "7777"));
+    CHECK(a.may_run(1, 200) && a.may_run(1, 100) && !a.may_run(1, 201));
+    CHECK(!a.may_run(1, nexus::kOtherInterfaceCommandId));
+    CHECK(a.grant_command(7, nexus::kOtherInterfaceCommandId));
+    CHECK(a.may_run(1, nexus::kOtherInterfaceCommandId) && !a.may_run(1, 201));
+    CHECK(a.revoke_command(7, 200) && !a.may_run(1, 200));
+    CHECK(!a.revoke_command(7, 200));
+
+    a.end_session(1);
+    CHECK(a.current_user(1) == kNobody);
+
+    a.set_idle_timeout(1, 0s);
+    CHECK(a.login(1, 7, "7777"));
+    now += 1000h;
+    CHECK(a.current_user(1) == 7);
+    CHECK(a.remove_user(7) && a.current_user(1) == kNobody);
+    CHECK(a.create_user(7) && !a.login(1, 7, "7777"));    /* nothing carried over */
+
+    std::printf("%d failures\n", failures);
+    return failures != 0;
+}
