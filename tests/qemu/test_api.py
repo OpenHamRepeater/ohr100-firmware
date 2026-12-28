@@ -29,10 +29,11 @@ def test_network_scan(device):
     device.expect(r"FAKE_RADIO scan", since=0)
 
 
-def test_secrets_cannot_be_read(device):
+def test_export_includes_passwords(device):
     device.configure("wifi", password="very-secret-1", ap_password="very-secret-2")
     for path in ("/api/v1/config", "/api/v1/config/wifi"):
-        assert "very-secret" not in device.http("GET", path).text
+        text = device.http("GET", path).text
+        assert "very-secret-1" in text and "very-secret-2" in text
 
 
 def test_patch_changes_only_what_it_names(device):

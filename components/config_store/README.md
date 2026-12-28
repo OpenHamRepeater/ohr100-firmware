@@ -19,7 +19,7 @@ or readable as text.
 #include "config_store.hpp"
 
 static constexpr cfg::Item kItems[] = {
-    {.key = "p1.route", .type = cfg::Type::Int, .dtmf_id = 200,
+    {.key = "p1.route", .type = cfg::Type::Int,
      .def_int = 1, .min = 0, .max = 15},          /* bitmask of outputs */
     {.key = "p1.enabled", .type = cfg::Type::Bool, .def_int = 1},
 };
@@ -40,14 +40,8 @@ if (auto result = cfg::store().set("ports.p1.route", 3); !result) {
 
 `value()` aborts on an unknown name or wrong type, so use it only for your own items.
 
-A DTMF decoder turns its number into a name, then asks for remote access so
-secrets are refused:
-
-```cpp
-if (auto name = cfg::store().name_of(102)) {       /* "wifi.channel" */
-    cfg::store().set_text(*name, true, "5");
-}
-```
+The store does no access control. Command handlers and other callers check
+permission before using it.
 
 ## Per interface settings
 
@@ -69,15 +63,14 @@ const auto name = cfg::interface_setting("ports.level", 2);   /* "ports.level.2"
   logged at startup. Module names cannot contain dots.
 - A module name must not clash with another NVS namespace, such as `phy`.
 - Renaming a module or key loses its saved value.
-- DTMF IDs must be unique. Give each module a block of 100.
 - Only written values are stored, so new defaults reach untouched settings.
 - `apply` and `import_json` check everything before saving anything. NVS has no
   transactions, so a power cut or write error can still leave a partial update.
-- Mark passwords `cfg::fSecret`.
+- Exports include passwords. Whatever serves them must control access.
 - Exceptions are off, so running out of memory aborts. Limit the size of outside input.
 
 ## Web backup and restore (not wired up yet)
 
-A download handler sends the result of `export_json(std::nullopt, false)`. An
+A download handler sends the result of `export_json(std::nullopt)`. An
 upload handler reads the body into a `std::string`, with a size limit, and passes
 it to `import_json`. Both need authentication first.

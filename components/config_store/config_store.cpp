@@ -230,20 +230,6 @@ std::optional<Store::Entry> Store::find(std::string_view name) const
     return std::nullopt;
 }
 
-std::optional<std::string> Store::key_from_num(CfgNum dtmf_id) const
-{
-    if (dtmf_id != 0) {
-        for (const Module &module : modules_) {
-            for (const Item &item : module.items) {
-                if (item.dtmf_id == dtmf_id) {
-                    return std::string(module.name) + "." + item.key;
-                }
-            }
-        }
-    }
-    return std::nullopt;
-}
-
 esp_err_t Store::add_module(Module module)
 {
     const std::string_view name = module.name;
@@ -262,12 +248,9 @@ esp_err_t Store::add_module(Module module)
     for (const Item &item : module.items) {
         const std::string key = nvs_name(item.key);
         const auto same_key = [&](const Item &other) { return nvs_name(other.key) == key; };
-        const auto same_id = [&](const Item &other) { return other.dtmf_id == item.dtmf_id; };
-        const bool id_taken = item.dtmf_id != 0 &&
-            (key_from_num(item.dtmf_id) || std::ranges::count_if(module.items, same_id) != 1);
         if (key.empty() || std::ranges::count_if(module.items, same_key) != 1 ||
-            id_taken || check_value(item, default_value(item)) != nullptr) {
-            ESP_LOGE(kTag, "%s.%s: bad key, default or DTMF ID", module.name, item.key);
+            check_value(item, default_value(item)) != nullptr) {
+            ESP_LOGE(kTag, "%s.%s: bad key or default", module.name, item.key);
             return ESP_ERR_INVALID_ARG;
         }
         /* So that hashed entries can be identified in an NVS dump. */
@@ -343,7 +326,7 @@ Result<> Store::apply(std::span<const Change> changes)
     return result;
 }
 
-Result<std::string> Store::get_text(std::string_view name, bool remote) const
+Result<std::string> Store::get_text(std::string_view name) const
 {
     const std::optional<Entry> entry = find(name);
     if (!entry) {
@@ -351,9 +334,6 @@ Result<std::string> Store::get_text(std::string_view name, bool remote) const
     }
     if (entry->item->type == Type::Blob) {
         return fail(ESP_ERR_NOT_SUPPORTED, std::string(name) + " has no text form");
-    }
-    if (remote && (entry->item->flags & fSecret)) {
-        return fail(ESP_ERR_NOT_ALLOWED, std::string(name) + " cannot be read remotely");
     }
     const Value value = current(*entry);
     if (const std::string *s = std::get_if<std::string>(&value)) {
@@ -365,7 +345,7 @@ Result<std::string> Store::get_text(std::string_view name, bool remote) const
     return std::to_string(std::get<int32_t>(value));
 }
 
-Result<> Store::set_text(std::string_view name, bool remote, std::string_view text)
+Result<> Store::set_text(std::string_view name, std::string_view text)
 {
     const std::optional<Entry> entry = find(name);
     if (!entry) {
@@ -374,9 +354,6 @@ Result<> Store::set_text(std::string_view name, bool remote, std::string_view te
     const Item *item = entry->item;
     if (item->type == Type::Blob) {
         return fail(ESP_ERR_NOT_SUPPORTED, std::string(name) + " has no text form");
-    }
-    if (remote && (item->flags & fSecret)) {
-        return fail(ESP_ERR_NOT_ALLOWED, std::string(name) + " cannot be set remotely");
     }
     const std::string value(text);
     if (item->type == Type::Str) {

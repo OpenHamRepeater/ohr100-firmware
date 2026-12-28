@@ -38,22 +38,13 @@ enum class Type : uint8_t { Bool, Int, Str, Blob };
 using Bytes = std::vector<uint8_t>;
 using Value = std::variant<std::monostate, bool, int32_t, std::string, Bytes>;
 
-using Flag = uint32_t; // TODO right size this once the number of flags is decided
-using CfgNum = uint16_t;
-
-/* Left out of exports unless asked for, and blocked from remote access. */
 inline constexpr size_t kMaxStringLength = 255;
 /* NVS limit for namespaces and keys. Longer names are hashed to fit. */
 inline constexpr size_t kMaxNvsNameLength = 15;
-// Flags
-inline constexpr Flag fSecret = 1u << 0;
-
 
 struct Item {
     const char *key = nullptr;  /* JSON and NVS key; may be a path like "a.b" */
     Type type = Type::Bool;
-    CfgNum dtmf_id = 0;          /* Number identifier of this config value for command mode; 0 means this is not supported by the simple nexus config handler */
-    Flag flags = 0;
     int32_t def_int = 0;        /* Default for Int and Bool */
     const char *def_str = "";   /* Default for Str */
     int32_t min = 0, max = 0;   /* Int: value range. Str, Blob: length in bytes */
@@ -93,9 +84,6 @@ public:
     template <typename T>
     std::expected<T, esp_err_t> get(std::string_view name) const;
 
-    /* The full name of the setting with this DTMF number. */
-    std::optional<std::string> key_from_num(CfgNum dtmf_id) const;
-
     /* Validate every change, then save them one entry at a time. An invalid
      * change means nothing is saved, but NVS has no transactions: a power cut
      * or write error part way through leaves the earlier entries saved. */
@@ -111,14 +99,12 @@ public:
     Result<> reset(std::string_view name) { return set(name, {}); }
 
     // TODO are these actually needed?
-    /* Text access, for text based interactions. With remote set, secret items
-     * are refused with ESP_ERR_NOT_ALLOWED. Booleans are "0" or "1". */
-    Result<std::string> get_text(std::string_view name, bool remote) const;
-    Result<> set_text(std::string_view name, bool remote, std::string_view value);
+    /* Text access, for text based interactions. Booleans are "0" or "1". */
+    Result<std::string> get_text(std::string_view name) const;
+    Result<> set_text(std::string_view name, std::string_view value);
 
     /* Export one module, or all of them. */
-    Result<std::string> export_json(std::optional<std::string_view> module,
-                                    bool include_secrets) const;
+    Result<std::string> export_json(std::optional<std::string_view> module) const;
 
     /* Import a document in the export format. It may hold any subset of
      * modules and keys; anything absent is unchanged, and null resets to the

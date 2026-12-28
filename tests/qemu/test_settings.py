@@ -38,11 +38,10 @@ def test_saved_values_survive_a_restart(device):
     assert device.command("get wifi.ap_password") == "OK kept-password"
 
 
-def test_export_leaves_out_secrets_unless_asked(device):
-    public = json.loads(device.command("export"))
-    assert public["format"] == 1
-    assert "password" not in public["wifi"] and "ap_password" not in public["wifi"]
-    full = json.loads(device.command("export-secrets"))
+def test_export_includes_passwords(device):
+    full = json.loads(device.command("export"))
+    assert full["format"] == 1
+    assert full["wifi"]["password"] == ""
     assert full["wifi"]["ap_password"] == "openhamrepeater"
 
 

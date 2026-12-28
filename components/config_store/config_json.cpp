@@ -76,8 +76,7 @@ std::unexpected<Error> fail(std::string message, esp_err_t code = ESP_ERR_INVALI
 
 }  // namespace
 
-Result<std::string> Store::export_json(std::optional<std::string_view> only,
-                                       bool include_secrets) const
+Result<std::string> Store::export_json(std::optional<std::string_view> only) const
 {
     if (only && !find_module(*only)) {
         return fail("unknown module", ESP_ERR_NOT_FOUND);
@@ -97,7 +96,7 @@ Result<std::string> Store::export_json(std::optional<std::string_view> only,
         cJSON *object = cJSON_AddObjectToObject(root.get(), module.name);
         ok = object != nullptr;
         for (const Item &item : module.items) {
-            if (ok && item.type != Type::Blob && (include_secrets || !(item.flags & fSecret))) {
+            if (ok && item.type != Type::Blob) {
                 ok = add_value(object, item.key, current({&module, &item}));
             }
         }

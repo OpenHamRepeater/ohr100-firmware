@@ -108,7 +108,7 @@ void value_command(std::string_view command, std::optional<std::string_view> res
 
     cfg::Store &config = cfg::store();
     if (command == "get") {
-        if (const auto value = config.get_text(name, false)) {
+        if (const auto value = config.get_text(name)) {
             printf("OK %s\n", value->c_str());
         } else {
             printf("ERR %s\n", esp_err_to_name(value.error().code));
@@ -117,13 +117,13 @@ void value_command(std::string_view command, std::optional<std::string_view> res
         if (!rest) {
             printf("ERR usage: set <name> <value>\n");
         /* Everything after the name is the value, spaces included. */
-        } else if (const auto result = config.set_text(name, false, *rest)) {
+        } else if (const auto result = config.set_text(name, *rest)) {
             printf("OK\n");
         } else {
             printf("ERR %s\n", result.error().message.c_str());
         }
     /* reset. Only for settings with a text form, not stored data. */
-    } else if (const auto value = config.get_text(name, false); !value) {
+    } else if (const auto value = config.get_text(name); !value) {
         printf("%s\n", esp_err_to_name(value.error().code));
     } else {
         const auto result = config.reset(name);
@@ -136,8 +136,8 @@ void run_command(std::string_view line)
     std::optional<std::string_view> rest = line;
     const std::string_view command = next_word(rest);
 
-    if (command == "export" || command == "export-secrets") {
-        const auto json = cfg::store().export_json(rest, command == "export-secrets");
+    if (command == "export") {
+        const auto json = cfg::store().export_json(rest);
         printf("%s\n", json ? json->c_str() : "ERR unknown module or out of memory");
     } else if (command == "import") {
         import_json();
@@ -145,7 +145,7 @@ void run_command(std::string_view line)
         value_command(command, rest);
     } else if (!command.empty()) {
         printf("Commands: get <name> | set <name> <value> | reset <name> |\n"
-               "  export [module] | export-secrets [module] | import\n");
+               "  export [module] | import\n");
     }
 }
 

@@ -20,7 +20,7 @@ python -m pip install -r components/web/requirements.txt
 | Request | Does |
 |---|---|
 | `GET /api/v1/status` | version, uptime, access point and network state |
-| `GET /api/v1/config` | all settings, without secrets |
+| `GET /api/v1/config` | all settings, **including passwords** (no authentication yet) |
 | `GET /api/v1/config/<module>` | one module's settings |
 | `PATCH /api/v1/config` | change settings; replies 204 |
 
@@ -39,4 +39,4 @@ Errors are `{"error": "<reason>"}` with a 4xx or 5xx status.
 ## Authentication (not implemented)
 
 Every API handler goes through `authorize()` in `api.cpp`; add HTTP basic auth
-there. Exporting secrets, for a full backup, should wait until then.
+there. Until then, do not store real passwords on the device.

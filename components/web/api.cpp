@@ -83,10 +83,10 @@ esp_err_t get_wifi_scan(httpd_req_t *req)
     return send_json(req, root.get());
 }
 
-/* Secrets are never sent: there is no authentication yet. */
+/* Includes passwords. TODO: require authentication before real use. */
 esp_err_t send_config(httpd_req_t *req, std::optional<std::string_view> module)
 {
-    const auto json = cfg::store().export_json(module, false);
+    const auto json = cfg::store().export_json(module);
     if (!json) {
         const bool missing = json.error().code == ESP_ERR_NOT_FOUND;
         return send_error(req, missing ? "404 Not Found" : "500 Internal Server Error",

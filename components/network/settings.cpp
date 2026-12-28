@@ -41,16 +41,16 @@ const char *check_ap_password(std::string_view s)
 }
 
 constexpr cfg::Item kItems[] = {
-    {.key = "ssid", .type = cfg::Type::Str, .dtmf_id = 100,
+    {.key = "ssid", .type = cfg::Type::Str,
      .min = 0, .max = kSsidMaxLength, .check = check_ssid},
-    {.key = "password", .type = cfg::Type::Str, .dtmf_id = 101, .flags = cfg::fSecret,
+    {.key = "password", .type = cfg::Type::Str,
      .min = 0, .max = kHexKeyLength, .check = check_password},
-    {.key = "channel", .type = cfg::Type::Int, .dtmf_id = 102,
+    {.key = "channel", .type = cfg::Type::Int,
      .def_int = 6, .min = 1, .max = 11},
-    {.key = "ap_password", .type = cfg::Type::Str, .dtmf_id = 103, .flags = cfg::fSecret,
+    {.key = "ap_password", .type = cfg::Type::Str,
      .def_str = "openhamrepeater", .min = kPasswordMinLength, .max = kPasswordMaxLength,
      .check = check_ap_password},
-    {.key = "ap_mode", .type = cfg::Type::Int, .dtmf_id = 104,
+    {.key = "ap_mode", .type = cfg::Type::Int,
      .def_int = static_cast<int32_t>(ApMode::Fallback), .min = 0, .max = 3},
 };
 
