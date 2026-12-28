@@ -1,0 +1,100 @@
+/* Drives the commands through the real dispatcher. */
+#include <cstdio>
+
+#include "auth_commands.hpp"
+#include "fake_hasher.hpp"
+#include "nexus.hpp"
+
+using namespace auth;
+using nexus::ErrorCode;
+using namespace std::chrono_literals;
+
+static int failures;
+#define CHECK(x) do { if (!(x)) { std::printf("FAIL line %d: %s\n", __LINE__, #x); failures++; } } while (0)
+
+struct NoLock final : nexus::ExecutionLock {
+    bool try_lock_for(std::chrono::milliseconds) override { return true; }
+    void unlock() override {}
+};
+
+int main()
+{
+    FakeHasher hasher;
+    std::chrono::milliseconds now{0};
+    Auth a(hasher, [&] { return now; });
+    nexus::CommandRegistry registry;
+    NoLock lock;
+    CHECK(register_commands(registry, a));
+    CHECK(!register_commands(registry, a));   /* numbers already taken */
+    CHECK(a.set_password(kAdmin, "1234"));
+
+    nexus::Nexus uart(4, registry, lock, a);
+    nexus::Nexus radio(1, registry, lock, a);
+    const auto code = [](nexus::Nexus &n, const char *command) {
+        return static_cast<ErrorCode>(n.submit(command).errorCode);
+    };
+    const auto ok = [&](nexus::Nexus &n, const char *command) {
+        return code(n, command) == ErrorCode::None;
+    };
+
+    CHECK(code(uart, "103 07") == ErrorCode::NotAuthorized);
+    CHECK(code(uart, "101 01 9999") == ErrorCode::NotAuthorized);
+    CHECK(code(uart, "101 77 1234") == ErrorCode::NotAuthorized);
+    CHECK(code(uart, "101") == ErrorCode::NotAuthorized);
+    CHECK(ok(uart, "101 01 1234"));
+
+    CHECK(ok(uart, "103 07 7980"));                 /* name "OP" */
+    CHECK(!ok(uart, "103 07"));                     /* exists */
+    CHECK(!ok(uart, "103 08 7"));                   /* odd length name */
+    CHECK(ok(uart, "105 07 7777"));
+    CHECK(!ok(uart, "105 07 12"));
+    CHECK(ok(uart, "106 108 07"));
+    CHECK(!ok(uart, "106 10807 1"));
+    CHECK(ok(uart, "106 001 07") && ok(uart, "107 001 07"));
+
+    CHECK(ok(radio, "101077777"));
+    CHECK(radio.submit("108108").message == "Yes");
+    CHECK(radio.submit("108103").message == "No");
+    CHECK(code(radio, "10308") == ErrorCode::NotAuthorized);
+    CHECK(ok(uart, "107 108 07"));
+    CHECK(code(radio, "108108") == ErrorCode::NotAuthorized);
+    CHECK(ok(radio, "102") && a.current_user(1) == kNobody);
+
+    /* Idle timeout: own interface, or the one named by the last digit. */
+    CHECK(uart.submit("110").message == "3");
+    CHECK(ok(uart, "109 006"));
+    CHECK(ok(uart, "109 000 2"));
+    CHECK(a.idle_timeout(4) == 60s && a.idle_timeout(2) == 0s);
+    CHECK(uart.submit("110 2").message == "0");
+    CHECK(!ok(uart, "109 6"));
+    CHECK(!ok(uart, "109 0060"));               /* 0 is not an interface */
+
+    /* get_target_interface agrees with the handlers. */
+    const auto target = [&](nexus::CommandId id, const char *args) {
+        return registry.find(id)->get_target_interface(args);
+    };
+    CHECK(!target(command::kSetIdleTimeout, "006"));
+    CHECK(target(command::kSetIdleTimeout, "0062") == 2);
+    CHECK(!target(command::kSetIdleTimeout, "62"));
+    CHECK(!target(command::kGetIdleTimeout, ""));
+    CHECK(target(command::kGetIdleTimeout, "5") == 5);
+
+    /* Without 001 a user can use these on their own interface only. */
+    CHECK(ok(uart, "106 109 07") && ok(uart, "106 110 07"));
+    CHECK(ok(radio, "101077777"));
+    CHECK(ok(radio, "110") && ok(radio, "1101") && ok(radio, "1090061"));
+    CHECK(code(radio, "1102") == ErrorCode::NotAuthorized);
+    CHECK(code(radio, "1090092") == ErrorCode::NotAuthorized);
+    CHECK(a.idle_timeout(2) == 0s);             /* unchanged */
+    CHECK(ok(uart, "106 001 07"));
+    CHECK(ok(radio, "1102") && ok(radio, "1090092"));
+    CHECK(a.idle_timeout(2) == 90s);
+    CHECK(ok(radio, "102"));
+
+    CHECK(!ok(uart, "107 101 00"));                 /* nobody keeps login */
+    CHECK(ok(uart, "104 07") && !ok(uart, "104 01"));
+    CHECK(!a.user_exists(7));
+
+    std::printf("%d failures\n", failures);
+    return failures != 0;
+}

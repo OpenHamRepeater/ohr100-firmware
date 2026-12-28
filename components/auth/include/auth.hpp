@@ -26,6 +26,7 @@ inline constexpr UserId kMaxUserId = 99;
 /* Granting this command ID grants all of them. */
 inline constexpr nexus::CommandId kAll = nexus::kAuthWildcardCommandId;
 
+inline constexpr size_t kUserIdLength = 2;
 inline constexpr size_t kMinPasswordDigits = 4;
 inline constexpr size_t kMaxPasswordDigits = 16;
 inline constexpr size_t kMaxNameLength = 32;
