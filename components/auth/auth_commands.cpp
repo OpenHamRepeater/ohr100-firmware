@@ -33,7 +33,7 @@ std::optional<InterfaceId> target_after(std::string_view args)
 /* The two shapes most of these take: user(2), then the rest. */
 std::optional<UserId> leading_user(std::string_view args)
 {
-    const auto user = nexus::parse_digits(args.substr(0, 2), 2);// TODO use kUserIdLength instead of 2
+    const auto user = nexus::parse_digits(args.substr(0, kUserIdLength), kUserIdLength);
     return user ? std::optional<UserId>(*user) : std::nullopt;
 }
 
@@ -41,11 +41,11 @@ std::optional<UserId> leading_user(std::string_view args)
 template <typename Change>
 CommandResult change_permission(std::string_view args, Change change)
 {
-    if (args.size() != 5) {
+    if (args.size() != nexus::kCommandIdDigits + kUserIdLength) {
         return bad_argument();
     }
-    const auto item = nexus::parse_digits(args.substr(0, 3), 3); // TODO create a constant with 3 as the length of command IDs and use if for 3 here
-    const auto user = nexus::parse_digits(args.substr(3), 2); // TODO use kUserIdLength instead of 2
+    const auto item = nexus::parse_digits(args.substr(0, nexus::kCommandIdDigits), nexus::kCommandIdDigits);
+    const auto user = nexus::parse_digits(args.substr(nexus::kCommandIdDigits), kUserIdLength);
     return done(item && user && change(*user, *item), "Permission updated");
 }
 
@@ -63,12 +63,11 @@ bool register_commands(nexus::CommandRegistry &registry, Auth &auth)
     add(command::kLogin, "login",
         [&auth](InterfaceId source, std::string_view args) {
             const auto user = leading_user(args);
-            //                       interface, userID, password
-            if (!user || !auth.login(source, *user, args.substr(2))) { // TODO use kUserIdLength instead of 2
+            if (!user || !auth.login(source, *user, args.substr(kUserIdLength))) {
                 /* Same answer whether the user or the password was wrong. */
                 return CommandResult::failure(ErrorCode::NotAuthorized, "Login failed");
             }
-            return CommandResult::success("Logged in"); // TODO add the user ID to the returned message
+            return CommandResult::success(std::format("Logged in as {:02}", *user));
         });
     add(command::kLogout, "logout",
         [&auth](InterfaceId source, std::string_view args) {
@@ -84,7 +83,7 @@ bool register_commands(nexus::CommandRegistry &registry, Auth &auth)
             if (!user) {
                 return bad_argument();
             }
-            const auto name = nexus::decode_ascii(args.substr(2));
+            const auto name = nexus::decode_ascii(args.substr(kUserIdLength));
             if (!name) {
                 return name.error();
             }
@@ -92,13 +91,13 @@ bool register_commands(nexus::CommandRegistry &registry, Auth &auth)
         });
     add(command::kRemoveUser, "remove user",
         [&auth](InterfaceId, std::string_view args) {
-            const auto user = nexus::parse_digits(args, 2); // TODO use kUserIdLength instead of 2
+            const auto user = nexus::parse_digits(args, kUserIdLength);
             return done(user && auth.remove_user(*user), "User removed");
         });
     add(command::kSetPassword, "set password",
         [&auth](InterfaceId, std::string_view args) {
             const auto user = leading_user(args);
-            return done(user && auth.set_password(*user, args.substr(2)), "Password set"); // TODO use kUserIdLength instead of 2
+            return done(user && auth.set_password(*user, args.substr(kUserIdLength)), "Password set");
         });
     add(command::kGrantCommand, "allow command",
         [&auth](InterfaceId, std::string_view args) {
@@ -109,21 +108,8 @@ bool register_commands(nexus::CommandRegistry &registry, Auth &auth)
     add(command::kRevokeCommand, "disallow command",
         [&auth](InterfaceId, std::string_view args) {
             return change_permission(args, [&](UserId user, uint16_t item) {
-                /* Without this, one command could lock everyone out. */
-                if (user == kNobody && (item == command::kLogin || item == command::kLogout)) {
-                    return false;
-                }
                 return auth.revoke_command(user, item);
             });
-        });
-    // TODO is this needed?
-    add(command::kCanRun, "can I run command",
-        [&auth](InterfaceId source, std::string_view args) {
-            const auto item = nexus::parse_digits(args, 3);
-            if (!item) {
-                return bad_argument();
-            }
-            return CommandResult::success(auth.may_run(source, *item) ? "Yes" : "No");
         });
     add(command::kSetIdleTimeout, "set login idle timeout",
         [&auth](InterfaceId source, std::string_view args) {
@@ -151,10 +137,6 @@ bool register_commands(nexus::CommandRegistry &registry, Auth &auth)
         },
         target_after<0>);
 
-    // TODO remove this and just make auth.may_run always return true for login and logout
-    // no matter what permissions get stored, make sure nobody can always login and logout
-    ok &= auth.grant_command(kNobody, command::kLogin);
-    ok &= auth.grant_command(kNobody, command::kLogout);
     return ok;
 }
 

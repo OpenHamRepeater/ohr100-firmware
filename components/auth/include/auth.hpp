@@ -17,6 +17,12 @@
 
 namespace auth {
 
+/* Auth needs these two numbers: everyone may always run them. */
+namespace command {
+inline constexpr nexus::CommandId kLogin = 101;           /* user(2) password */
+inline constexpr nexus::CommandId kLogout = 102;
+}  // namespace command
+
 using UserId = uint8_t;      /* two digits on the wire */
 
 inline constexpr UserId kNobody = 0;
@@ -64,7 +70,8 @@ public:
     void set_idle_timeout(nexus::InterfaceId interface, std::chrono::seconds timeout);
     std::chrono::seconds idle_timeout(nexus::InterfaceId interface) const;
 
-    /* Whether the interface's user, or nobody, has the permission. An allowed
+    /* Whether the interface's user, or nobody, has the permission. Login and
+     * logout are always allowed, whatever the permission lists say. An allowed
      * command also restarts the idle timer. */
     bool may_run(nexus::InterfaceId source, nexus::CommandId command) override;
 

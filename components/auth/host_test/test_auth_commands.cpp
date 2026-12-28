@@ -41,23 +41,22 @@ int main()
     CHECK(code(uart, "101 01 9999") == ErrorCode::NotAuthorized);
     CHECK(code(uart, "101 77 1234") == ErrorCode::NotAuthorized);
     CHECK(code(uart, "101") == ErrorCode::NotAuthorized);
-    CHECK(ok(uart, "101 01 1234"));
+    CHECK(uart.submit("101 01 1234").message == "Logged in as 01");
 
     CHECK(ok(uart, "103 07 7980"));                 /* name "OP" */
     CHECK(!ok(uart, "103 07"));                     /* exists */
     CHECK(!ok(uart, "103 08 7"));                   /* odd length name */
     CHECK(ok(uart, "105 07 7777"));
     CHECK(!ok(uart, "105 07 12"));
-    CHECK(ok(uart, "106 108 07"));
-    CHECK(!ok(uart, "106 10807 1"));
+    CHECK(ok(uart, "106 103 07"));
+    CHECK(!ok(uart, "106 10307 1"));
     CHECK(ok(uart, "106 001 07") && ok(uart, "107 001 07"));
 
     CHECK(ok(radio, "101077777"));
-    CHECK(radio.submit("108108").message == "Yes");
-    CHECK(radio.submit("108103").message == "No");
-    CHECK(code(radio, "10308") == ErrorCode::NotAuthorized);
-    CHECK(ok(uart, "107 108 07"));
-    CHECK(code(radio, "108108") == ErrorCode::NotAuthorized);
+    CHECK(ok(radio, "10309"));                      /* create user, as granted */
+    CHECK(code(radio, "10409") == ErrorCode::NotAuthorized);
+    CHECK(ok(uart, "107 103 07"));
+    CHECK(code(radio, "10310") == ErrorCode::NotAuthorized);
     CHECK(ok(radio, "102") && a.current_user(1) == kNobody);
 
     /* Idle timeout: own interface, or the one named by the last digit. */
@@ -91,7 +90,9 @@ int main()
     CHECK(a.idle_timeout(2) == 90s);
     CHECK(ok(radio, "102"));
 
-    CHECK(!ok(uart, "107 101 00"));                 /* nobody keeps login */
+    /* Login and logout work whatever the permission lists say. */
+    CHECK(!ok(uart, "107 101 00"));
+    CHECK(registry.find(108) == nullptr);
     CHECK(ok(uart, "104 07") && !ok(uart, "104 01"));
     CHECK(!a.user_exists(7));
 

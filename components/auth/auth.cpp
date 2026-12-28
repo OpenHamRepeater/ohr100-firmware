@@ -121,7 +121,9 @@ bool Auth::allowed(UserId id, nexus::CommandId command)
 bool Auth::may_run(nexus::InterfaceId source, nexus::CommandId command)
 {
     const UserId user = current_user(source);
-    const bool ok = allowed(user, command) || allowed(kNobody, command);
+    // always allow login and logout commands. Check if the user or Nobody can run the command
+    const bool ok = command == command::kLogin || command == command::kLogout ||
+                    allowed(user, command) || allowed(kNobody, command);
     if (ok && user != kNobody) {
         sessions_[source].last_active = clock_();
     }

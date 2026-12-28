@@ -4,7 +4,7 @@ control,,TX inhibit,interface ID (or self if unset),-,Disable sending PTT and au
 control,,TX enable,interface ID (or self if unset),-,Enable sending PTT and audio on the port,,Gets the TX inhibit status for the port
 id,,set callsign,first char,remaining chars,"sets the callsign used for IDs, See Character Lookup Table",,gets the callsign as letters.
 access,,login,user ID (2 digits),password (digits),Login the current access method (port or serial) as the specified user,,
-access,,set command user,command,user ID,Allows the specified user to use the specified command,,"returns if user can run command (user ID is not allowed, this can only be used to check self's permissions)"
+access,,set command user,command,user ID,Allows the specified user to use the specified command,,-
 access,,logout,-,-,"Removes any user ID associated to the current access method. It returns to ""nobody"" permissions",,-
 ui,,set output format,"1: CW, 2: DTMF, 3: voice",interface ID (or self if unset),Sets the method used to output status or getter'd values to ports.,,Gets the output format for the current port
 control,,set courtesy tone frequency,frequency in Hz,interface ID (or self if unset),Set the tone played as a courtest tone at the end of a transmission,,Gets the courtesy tone frequency

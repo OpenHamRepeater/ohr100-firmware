@@ -16,6 +16,7 @@ int main()
 
     /* Out of the box nothing is allowed and nobody can log in. */
     CHECK(!a.may_run(4, 100) && !a.may_run(4, 1));
+    CHECK(a.may_run(4, command::kLogin) && a.may_run(4, command::kLogout));
     CHECK(!a.login(4, kAdmin, "") && !a.login(4, kNobody, ""));
     CHECK(!a.set_password(kNobody, "1234"));
     for (const char *bad : {"", "123", "12345678901234567", "12a4", "12 4"}) {
