@@ -15,7 +15,6 @@ inline constexpr nexus::CommandId kRemoveUser = 104;      /* user(2) */
 inline constexpr nexus::CommandId kSetPassword = 105;     /* user(2) password */
 inline constexpr nexus::CommandId kGrantCommand = 106;    /* command(3) user(2) */
 inline constexpr nexus::CommandId kRevokeCommand = 107;   /* command(3) user(2) */
-/* 108 is unused. */
 inline constexpr nexus::CommandId kSetIdleTimeout = 108;  /* tens of seconds(3) [interface] */
 inline constexpr nexus::CommandId kGetIdleTimeout = 109;  /* [interface] */
 }  // namespace command

@@ -93,7 +93,6 @@ int main()
 
     /* Login and logout work whatever the permission lists say. */
     CHECK(!ok(uart, "107 101 00"));
-    CHECK(registry.find(108) == nullptr);
     CHECK(ok(uart, "104 07") && !ok(uart, "104 01"));
     CHECK(!a.user_exists(7));
 
