@@ -2,6 +2,44 @@
   "version": "2.0.0",
   "tasks": [
     {
+      "label": "Build QEMU Firmware",
+      "type": "process",
+      "command": "${config:python.defaultInterpreterPath}",
+      "args": [
+        "tests/build_qemu_firmware.py"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Pytest: All",
+      "type": "process",
+      "command": "${config:python.defaultInterpreterPath}",
+      "args": [
+        "-m",
+        "pytest",
+        "tests",
+        "-n",
+        "auto",
+        "--dist",
+        "worksteal"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "dependsOn": [
+        "Build QEMU Firmware"
+      ],
+      "dependsOrder": "sequence",
+      "problemMatcher": [],
+      "group": {
+        "kind": "test",
+        "isDefault": true
+      }
+    },
+    {
       "label": "Pytest: QEMU",
       "type": "process",
       "command": "${config:python.defaultInterpreterPath}",
@@ -17,6 +55,10 @@
       "options": {
         "cwd": "${workspaceFolder}"
       },
+      "dependsOn": [
+        "Build QEMU Firmware"
+      ],
+      "dependsOrder": "sequence",
       "problemMatcher": [],
       "group": "test"
     },
