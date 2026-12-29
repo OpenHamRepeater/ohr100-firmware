@@ -1,7 +1,11 @@
 #include <stdio.h>
 #include <inttypes.h>
 
+#include "auth_commands.hpp"
 #include "auth_device.hpp"
+#include "builtin_commands.hpp"
+#include "freertos_lock.hpp"
+#include "nexus.hpp"
 #include "sdkconfig.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -31,10 +35,25 @@ extern "C" void app_main(void)
     ESP_ERROR_CHECK(nvs_err);
 
     /* Each feature registers its own settings as it starts. */
-    auth::start();      /* first: it adds settings before other tasks start */
+    auth::Auth &users = auth::start();  /* first: it adds settings before other tasks start */
+
+    /* All commands are registered before any interface takes them. */
+    static nexus::CommandRegistry registry;
+    static nexus::FreeRtosLock lock;
+    bool registered = auth::register_commands(registry, users);
+    registered &= nexus::register_builtin_commands(registry, [](nexus::InterfaceId id) {
+        if (id != nexus::kUartInterface) {
+            return false;
+        }
+        serial::enter_cli();
+        return true;
+    });
+    ESP_ERROR_CHECK(registered ? ESP_OK : ESP_FAIL);
+    static nexus::Nexus console(nexus::kUartInterface, registry, lock, users);
+
     ESP_ERROR_CHECK(net::start());
     ESP_ERROR_CHECK(web::start());
-    ESP_ERROR_CHECK(serial::start());
+    ESP_ERROR_CHECK(serial::start(console));
 
     // TODO use ESP_LOGI()
     printf("All tasks started\n");

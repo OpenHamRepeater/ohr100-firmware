@@ -290,6 +290,8 @@ Radio interfaces (`1`-`3`) cannot switch to CLI mode. UART (`4`) and Telnet (`5`
 
 The detailed CLI command set and behavior remain outside this plan.
 
+For now, CLI mode is the existing serial config commands, unchanged and with no permission checks, plus `exit`. Command `110` enters it, so a user needs permission for `110`, but CLI mode stays open after that session ends. Prefix registration and CLI permissions wait for the CLI design.
+
 ## 8. Execution mutex
 
 Each interface runs commands in its own task. A shared mutex ensures only one interface runs a command at a time.

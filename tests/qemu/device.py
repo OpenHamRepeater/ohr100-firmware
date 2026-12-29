@@ -92,6 +92,8 @@ class Device:
         shutil.copy(efuse, self.efuse)     # eFuse state is private to this device
         self._log = bytearray()
         self._read = 0          # how far expect() has got
+        self.admin_password = "123456"
+        self._cli = False
         self._syncs = 0
         self._process = None
 
@@ -169,21 +171,36 @@ class Device:
             self._process.stdin.flush()
             time.sleep(0.01)
 
-    # TODO this assumes the current format of the serial interface; this needs to be updated to use the helthcheck command in the default command mode
     def _wait_for_console(self):
         for _ in range(20):
             since = self.mark()
-            self._send("sync\n")
+            self._send("100\n")     # healthcheck; refused until logged in
             try:
-                self.expect(r"Commands:[^\n]*\n[^\n]*\n", 0.5, since)
+                self.expect(r"(ERR 3|OK Controller Active)[^\n]*\n", 0.5, since)
+                self._cli = False
                 return
             except AssertionError:
                 pass
         raise AssertionError("The serial console did not respond")
 
-    # TODO this assumes the current format of the serial interface; this needs to be updated to the I/O format of command mode
+    def type(self, line: str) -> str:
+        """Send one command mode line and return the reply."""
+        since = self.mark()
+        self._send(f"{line}\n")
+        return self.expect(r"(?m)^(OK|ERR)\b[^\n]*(?=\n)", 10, since).group(0)
+
+    def _enter_cli(self):
+        if self._cli:
+            return
+        reply = self.type(f"101 01 {self.admin_password}")
+        assert reply.startswith("OK"), reply
+        reply = self.type("110")
+        assert reply.startswith("OK"), reply
+        self._cli = True
+
     def command(self, line: str) -> str:
-        """Run a console command and return what it printed, without log lines."""
+        """Run a CLI mode command and return what it printed, without log lines."""
+        self._enter_cli()
         self._syncs += 1
         marker = f"#sync{self._syncs}"      # unknown, so it prints the help
         since = self.mark()

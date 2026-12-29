@@ -10,6 +10,7 @@ NEXUS = Path(__file__).parents[2] / "components" / "command_nexus"
 
 @pytest.mark.parametrize("program, sources", [
     ("test_core", ["parser.cpp", "registry.cpp"]),
+    ("test_builtin", ["parser.cpp", "registry.cpp", "nexus.cpp", "builtin_commands.cpp"]),
     ("test_dispatch", ["parser.cpp", "registry.cpp", "nexus.cpp"]),
 ])
 def test_nexus(tmp_path, program, sources):

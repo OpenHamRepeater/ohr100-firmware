@@ -18,7 +18,7 @@ access,,create user,user ID,optional username,Creates a new user with no allowed
 clock,,set time,hour (24 hour),"minute, second",Sets the clock to the provided time,,
 id,,set ID method,"1: CW, 2: voice synth, 3: recording",interface ID (or self if unset),Sets what method of identification is used,1,Gets the ID method
 auth,,set login idle timeout,time in 10s,interface ID (or self if unset),Sets how long an interface must have no commands run before automatically logging out the user,3,Gets the timeout
-cli,,Switch serial console to CLI mode,-,-,"Switches the serial console to the CLI mode. Use ""exit"" to switch back to command mode",,-
+cli,110,Switch text interface to CLI mode,-,-,"Switches the text-based interface (UART and telnet) to the CLI mode. Use ""exit"" to switch back to command mode",,-
 status,100,Healthcheck,-,-,"Returns ""Controller Active"" to show that the controller is working and accepting commands",-,-
 mock,000,Allow All,-,-,Used for permissions. Allows user with permission to run this "command" to run all commands. e.g. Admin permission.,-,-
 mock,001,Allow Modifying other interfaces,-,-,"Used for permissions. Also required to run a command that interacts with an interface other than the one it came in on.",-,-

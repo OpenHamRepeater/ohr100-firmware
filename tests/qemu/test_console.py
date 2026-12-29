@@ -1,0 +1,37 @@
+"""The serial console: command mode first, CLI mode on request."""
+
+
+def test_starts_in_command_mode(device):
+    assert device.type("100").startswith("ERR 3")          # not logged in
+    assert device.type("export").startswith("ERR 4")       # not a CLI yet
+    assert device.type("101 01 999999").startswith("ERR 3")
+    assert device.type("101 01 123456") == "OK Logged in as 01"
+    assert device.type("1 0 0") == "OK Controller Active"
+    assert device.type("999").startswith("ERR 2")
+    assert device.type("102") == "OK Logged out"
+    assert device.type("100").startswith("ERR 3")
+
+
+def test_cli_mode_and_back(device):
+    assert device.type("110").startswith("ERR 3")
+    device.type("101 01 123456")
+    assert device.type("110").startswith("OK CLI mode")
+    assert device.type("get wifi.channel") == "OK 6"
+    assert device.type("exit") == "OK command mode"
+    assert device.type("100") == "OK Controller Active"    # still logged in
+
+
+def test_users_made_by_command_survive_a_restart(device):
+    device.type("101 01 123456")
+    assert device.type("103 07 7980").startswith("OK")     # user 07, "OP"
+    assert device.type("105 07 7777").startswith("OK")
+    assert device.type("106 100 07").startswith("OK")
+    assert device.type("108 006").startswith("OK")         # 60 s on this port
+
+    device.restart()
+    assert device.type("101 07 7777") == "OK Logged in as 07"
+    assert device.type("100") == "OK Controller Active"
+    assert device.type("110").startswith("ERR 3")
+    assert device.type("109").startswith("ERR 3")
+    device.type("101 01 123456")
+    assert device.type("109") == "OK 6"

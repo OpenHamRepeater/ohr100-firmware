@@ -14,6 +14,10 @@
 namespace serial {
 namespace {
 
+/* Only the console task reads or writes these. */
+nexus::Nexus *g_console;
+bool g_cli = false;
+
 // TODO add command to list out all IDs and their module.name description
 
 constexpr auto kUart = static_cast<uart_port_t>(CONFIG_ESP_CONSOLE_UART_NUM);
@@ -137,7 +141,10 @@ void run_command(std::string_view line)
     std::optional<std::string_view> rest = line;
     const std::string_view command = next_word(rest);
 
-    if (command == "export") {
+    if (command == "exit" && !rest) {
+        g_cli = false;
+        printf("OK command mode\n");
+    } else if (command == "export") {
         const auto json = cfg::store().export_json(rest);
         printf("%s\n", json ? json->c_str() : "ERR unknown module or out of memory");
     } else if (command == "import") {
@@ -146,7 +153,21 @@ void run_command(std::string_view line)
         value_command(command, rest);
     } else if (!command.empty()) {
         printf("Commands: get <name> | set <name> <value> | reset <name> |\n"
-               "  export [module] | import\n");
+               "  export [module] | import | exit\n");
+    }
+}
+
+void run_digits(std::string_view line)
+{
+    if (line.empty()) {
+        return;
+    }
+    const nexus::CommandResult result = g_console->submit(line);
+    const char *space = result.message.empty() ? "" : " ";
+    if (result.ok()) {
+        printf("OK%s%s\n", space, result.message.c_str());
+    } else {
+        printf("ERR %u%s%s\n", result.errorCode, space, result.message.c_str());
     }
 }
 
@@ -155,18 +176,26 @@ void serial_task(void *)
     std::string line;
     line.reserve(kMaxLine);
     while (true) {
-        if (read_line(line)) {
+        if (!read_line(line)) {
+            printf("ERR line too long\n");
+        } else if (g_cli) {
             run_command(line);
         } else {
-            printf("ERR line too long\n");
+            run_digits(line);
         }
     }
 }
 
 }  // namespace
 
-esp_err_t start()
+void enter_cli()
 {
+    g_cli = true;
+}
+
+esp_err_t start(nexus::Nexus &console)
+{
+    g_console = &console;
     /* The large receive buffer absorbs pasted JSON. */
     const esp_err_t err = uart_driver_install(kUart, kMaxJson, 0, 0, nullptr, 0);
     if (err != ESP_OK) {

@@ -28,6 +28,7 @@ def test_import_replaces_users_and_they_survive_a_restart(device):
     document = json.dumps(users(operator))
     assert device.command(f"import\n{document}\nEND").endswith("OK imported")
     device.restart()
+    device.admin_password = "2468"
     assert exported_users(device)[2] == {**operator, "password": "000000"}
     assert "1357" not in device.command("export")
 
@@ -46,6 +47,7 @@ def test_large_user_list_imports_both_ways(device):
                  "commands": commands if i == 2 else [100]} for i in range(2, 30)]
     reply = device.http("PATCH", "/api/v1/config", users(*everyone))
     assert reply.status == 204, reply.text
+    device.admin_password = "2468"
     # An export with real passwords filled in must still be importable.
     document = json.loads(device.command("export"))
     for user in document["auth"]["users"][1:]:

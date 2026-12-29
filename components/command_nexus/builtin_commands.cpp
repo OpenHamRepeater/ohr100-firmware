@@ -1,0 +1,36 @@
+#include "builtin_commands.hpp"
+
+namespace nexus {
+namespace {
+
+CommandResult no_arguments_expected()
+{
+    return CommandResult::failure(ErrorCode::InvalidArgument, "Expected no arguments");
+}
+
+}  // namespace
+
+bool register_builtin_commands(CommandRegistry &registry, EnterCli enter_cli)
+{
+    bool ok = registry.add({kHealthcheckCommandId, "healthcheck",
+                            [](InterfaceId, std::string_view args) {
+                                return args.empty()
+                                           ? CommandResult::success("Controller Active")
+                                           : no_arguments_expected();
+                            }}) == RegisterError::None;
+
+    ok &= registry.add({kCliModeCommandId, "switch to CLI mode",
+                        [enter_cli](InterfaceId source, std::string_view args) {
+                            if (!args.empty()) {
+                                return no_arguments_expected();
+                            }
+                            if (!enter_cli(source)) {
+                                return CommandResult::failure(ErrorCode::InvalidState,
+                                                              "No CLI mode here");
+                            }
+                            return CommandResult::success("CLI mode, type exit to leave");
+                        }}) == RegisterError::None;
+    return ok;
+}
+
+}  // namespace nexus
