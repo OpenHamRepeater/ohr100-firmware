@@ -58,11 +58,12 @@ def device(firmware, tmp_path, request):
     try:
         unit.start()
         # The network task decides a moment after boot; wait so tests cannot race it.
-        unit.expect(r"Access point on", since=0)
+        unit.expect(r"All tasks started", since=0)
         yield unit
     finally:
         unit.stop()
         unit.flash.unlink(missing_ok=True)     # 16 MB each
+        unit.efuse.unlink(missing_ok=True)
 
 
 @pytest.hookimpl(hookwrapper=True)
