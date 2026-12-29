@@ -44,7 +44,8 @@ extern "C" void app_main(void)
     // TODO use ESP_LOGI()
     printf("Starting OpenHamRouter Firmware vFIRMWARE_VERSION_STR\n");
 
-    /* NVS holds the configuration and Wi-Fi calibration data. */
+    /* NVS holds the configuration. Wi-Fi calibration data uses the phy_init
+     * partition (CONFIG_ESP_PHY_CALIBRATION_MODE). */
     esp_err_t nvs_err = nvs_flash_init();
     if (nvs_err == ESP_ERR_NVS_NO_FREE_PAGES || nvs_err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
         ESP_ERROR_CHECK(nvs_flash_erase());

@@ -7,8 +7,45 @@
 - add serial/uart settings for things like baudrate, flow control, etc.
 - investigate if the refresh() in auth is needed. It seems like an expensive function to need to constantly do. And since we can control all the interacting with the data, we can only reload/refresh when needed instead of in every function
 
+## CLI commands
+
+pretty much any of the informational commands should default to outputting data as a table or a newline separated list of Key: Value pairs. It should also have a way to output the same data as JSON by adding `--json` at the end of the command.
+
+### core
+
+- ps
+  - displays status information about the running tasks, how much ram and PSRAM are being used
+- lsblk
+  - shows connected SD card (if present) and free/used/total space on it
+  - shows NVS used/free space
+- ota status
+  - shows which OTA slot is currently being used
+  - shows version of both OTA slots
+
+### Network related
+
+- wifi status
+  - Mode (AP or Station)
+  - RSSI
+  - Connected Station SSID
+  - Configured wifi TX power level
+- wifi set ap_password
+- wifi set SSID
+- wifi set password
+- wifi set power
+- network status
+  - connection mode (ethernet or wifi)
+  - IP address
+  - DNS server
+  - NTP server
+- time status
+  - current time
+  - last NTP sync
+
+
 ## Networking
 
+- remove wifi.channel config setting and just make it a compile time constant
 - add settings for static IP, mask, gateway, and DNS server
 - add setting for NTP server
 - add support for ethernet
@@ -17,3 +54,13 @@
 - add command mode command to read out IP address
   - this gets complicated with dual connection, but maybe just pick one of the IPs
 - at some point it should support IPv6, but that can be in a much later version
+
+### Create network configuration webUI page
+
+- should have a general configuration settings section at the top
+  - IP address, mask, and gateway
+  - DNS server
+  - NTP server
+  - Connection Priority: ethernet or wifi
+  - 
+- Underneath, two side by side 

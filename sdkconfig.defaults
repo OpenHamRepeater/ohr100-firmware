@@ -17,6 +17,8 @@ CONFIG_BOOTLOADER_LOG_COLORS=y
 CONFIG_PARTITION_TABLE_CUSTOM=y
 CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
 CONFIG_PARTITION_TABLE_FILENAME="partitions.csv"
+# Store PHY calibration data in the phy_init partition instead of NVS
+CONFIG_ESP_PHY_CALIBRATION_MODE=y
 
 # 16MB flash
 CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
@@ -50,3 +52,6 @@ CONFIG_LWIP_MAX_SOCKETS=22
 
 # TMP until the devcontainer is fixed to include the needed python packages
 CONFIG_WEB_MINIFY=n
+
+# Debugging during development. These can probably be removed for prod
+CONFIG_HTTPD_LOG_PURGE_DATA=y
