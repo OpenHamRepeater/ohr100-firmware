@@ -1,11 +1,9 @@
 """Fixtures for tests that run the firmware in QEMU."""
-import shutil
 from pathlib import Path
 
 import pytest
-from filelock import FileLock
 
-from device import BUILD, Device, SetupError, build_firmware, find_qemu
+from device import BUILD, Device, SetupError, find_qemu
 
 
 def pytest_collection_modifyitems(items):
@@ -16,38 +14,24 @@ def pytest_collection_modifyitems(items):
 
 
 @pytest.fixture(scope="session")
-def firmware(worker_id, testrun_uid, tmp_path_factory):
-    """Build once per pytest run and share immutable images across workers."""
+def firmware():
+    """Use the firmware prepared by the VS Code build task."""
     try:
         find_qemu()
-        BUILD.mkdir(parents=True, exist_ok=True)
-        flash = BUILD / "qemu_flash.bin"
-        efuse = BUILD / "qemu_efuse.bin"
-        run_marker = BUILD / ".pytest-run-id"
-
-        # Each xdist worker has its own session fixture. Serialize access to
-        # the shared build tree and use the run ID to make only the first
-        # worker perform the build. Copy the outputs while holding the lock,
-        # so another pytest invocation cannot replace them during the copy.
-        with FileLock(str(BUILD / ".firmware-build.lock")):
-            marker_matches = (
-                run_marker.is_file()
-                and run_marker.read_text(encoding="utf-8") == testrun_uid
-            )
-            if not marker_matches or not flash.is_file() or not efuse.is_file():
-                flash, efuse = build_firmware(BUILD)
-                run_marker.write_text(testrun_uid, encoding="utf-8")
-
-            worker_dir = tmp_path_factory.mktemp(f"qemu-firmware-{worker_id}")
-            worker_flash = worker_dir / flash.name
-            worker_efuse = worker_dir / efuse.name
-            shutil.copy2(flash, worker_flash)
-            shutil.copy2(efuse, worker_efuse)
-
-        return worker_flash, worker_efuse
     except SetupError as error:
-        # Fail rather than skip, so a broken setup cannot look like a pass.
         pytest.fail(str(error), pytrace=False)
+
+    flash = BUILD / "qemu_flash.bin"
+    efuse = BUILD / "qemu_efuse.bin"
+    ready = BUILD / ".qemu-firmware-ready"
+    if not ready.is_file() or not flash.is_file() or not efuse.is_file():
+        pytest.fail(
+            "QEMU firmware has not been built. Run the "
+            "'Build QEMU Firmware' VS Code task first.",
+            pytrace=False,
+        )
+
+    return flash, efuse
 
 
 @pytest.fixture
@@ -58,7 +42,7 @@ def device(firmware, tmp_path, request):
     try:
         unit.start()
         # The network task decides a moment after boot; wait so tests cannot race it.
-        unit.expect(r"All tasks started", since=0)
+        unit.expect(r"Access point on", since=0)
         yield unit
     finally:
         unit.stop()

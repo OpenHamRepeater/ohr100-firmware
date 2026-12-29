@@ -1,16 +1,32 @@
 # Tests
 
-From the project root, in an ESP-IDF shell:
+Install the Python dependencies once, from the project root in an ESP-IDF shell:
 
 ```sh
-python -m pip install -r tests/requirements.txt    # once
-python -m pytest tests -n 2
+python -m pip install -r tests/requirements.txt
 ```
 
-`pytest-xdist` runs tests in parallel. The QEMU firmware is built once per
-pytest run and its completed images are shared by all workers. Each test gets
-its own flash and eFuse copies, so changes made by one test cannot affect another.
-Adjust `-n 2` to match the resources available on your host.
+## VS Code tasks
+
+The following tasks are available:
+
+- **Build QEMU Firmware** builds and packages the test firmware in `build-test/`.
+- **Pytest: All** builds the QEMU firmware first, then runs all tests in parallel.
+- **Pytest: QEMU** builds the QEMU firmware first, then runs the QEMU tests.
+- **Pytest: Unit** runs only the host-side unit tests; it does not need ESP-IDF or QEMU.
+
+All pytest tasks use `-n auto --dist worksteal`.
+
+The All and QEMU tasks depend on **Build QEMU Firmware**, so the firmware is
+ready before pytest starts. The QEMU fixture only checks for and uses the
+prebuilt images; it does not invoke ESP-IDF or make workers wait for a build.
+
+To run the commands outside VS Code, build once and then run pytest:
+
+```sh
+python tests/build_qemu_firmware.py
+python -m pytest tests -n auto --dist worksteal
+```
 
 | Folder | What it covers | Needs |
 |---|---|---|
@@ -20,14 +36,11 @@ Adjust `-n 2` to match the resources available on your host.
 Unit tests are skipped, with the reason shown, when a tool is missing. The QEMU
 tests fail instead, so a broken setup cannot look like a pass.
 
-```sh
-python -m pytest tests -m "not qemu"       # fast ones only
-python -m pytest tests/qemu -k boot -n 2  # a few of the QEMU ones, in parallel
-```
-
 ## QEMU tests
 
-Each test boots its own factory-fresh copy. Install QEMU once:
+Each test boots its own factory-fresh copy of the firmware. The compiled
+firmware is shared, but each test gets independent flash and eFuse images so
+changes cannot leak between tests. Install QEMU once:
 
 ```sh
 python $IDF_PATH/tools/idf_tools.py install qemu-xtensa
