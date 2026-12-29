@@ -1,0 +1,6 @@
+config OHR_TEST_COMMANDS
+    bool "Add commands that only tests need"
+    default n
+    help
+        Command 999 holds the execution lock for a time, to test how other
+        interfaces wait for it. Never enable this on a repeater.

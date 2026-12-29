@@ -67,6 +67,10 @@ def build_firmware(build_dir: Path = BUILD) -> tuple[Path, Path]:
     return flash, efuse
 
 
+# Guest TCP ports the tests can reach: the default Telnet range and a moved one.
+TELNET_PORTS = (2323, 2324, 2325, 2326, 2327, 3000, 3001)
+
+
 def free_port(kind=socket.SOCK_STREAM) -> int:
     with socket.socket(socket.AF_INET, kind) as s:
         s.bind(("127.0.0.1", 0))
@@ -102,6 +106,9 @@ class Device:
     def start(self):
         self.http_port = free_port()
         self.dns_port = free_port(socket.SOCK_DGRAM)
+        self.telnet_ports = {guest: free_port() for guest in TELNET_PORTS}
+        telnet = "".join(f",hostfwd=tcp:127.0.0.1:{host}-:{guest}"
+                         for guest, host in self.telnet_ports.items())
         self._process = subprocess.Popen(
             [find_qemu(), "-M", "esp32s3",
              "-drive", f"file={self.flash},if=mtd,format=raw",
@@ -110,7 +117,7 @@ class Device:
              "-global", "driver=timer.esp32s3.timg,property=wdt_disable,value=true",
              "-nic", "user,model=open_eth,"
                      f"hostfwd=tcp:127.0.0.1:{self.http_port}-:80,"
-                     f"hostfwd=udp:127.0.0.1:{self.dns_port}-:53",
+                     f"hostfwd=udp:127.0.0.1:{self.dns_port}-:53{telnet}",
              "-display", "none", "-monitor", "none", "-serial", "stdio"],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         self._read = len(self._log)
@@ -188,6 +195,12 @@ class Device:
         since = self.mark()
         self._send(f"{line}\n")
         return self.expect(r"(?m)^(OK|ERR)\b[^\n]*(?=\n)", 10, since).group(0)
+
+    def command_mode(self):
+        """Leave CLI mode, if a command() left the console in it."""
+        if self._cli:
+            assert self.type("exit") == "OK command mode"
+            self._cli = False
 
     def _enter_cli(self):
         if self._cli:

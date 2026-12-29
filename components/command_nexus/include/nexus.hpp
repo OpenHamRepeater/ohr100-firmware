@@ -2,6 +2,7 @@
 #pragma once
 
 #include <chrono>
+#include <functional>
 #include <string_view>
 
 #include "authorizer.hpp"
@@ -23,6 +24,10 @@ public:
     /* Run one command on the calling task. The lock is free again on return,
      * so the caller can safely do slow output with the result. */
     CommandResult submit(std::string_view input);
+
+    /* Run other work that must not overlap commands, such as CLI mode's.
+     * Returns BUSY, without running it, on the same timeout. */
+    CommandResult run_locked(const std::function<CommandResult()> &work);
 
     InterfaceId id() const noexcept { return id_; }
 

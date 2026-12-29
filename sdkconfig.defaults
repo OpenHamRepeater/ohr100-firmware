@@ -44,9 +44,9 @@ CONFIG_ESP_COREDUMP_CHECKSUM_CRC32=y
 # check and report existing coredumps on boot
 CONFIG_ESP_COREDUMP_CHECK_BOOT=y
 
-# The web server alone can use 10 sockets; the captive portal DNS needs one more
-# TODO calculate this based off the configured max telnet interfaces
-CONFIG_LWIP_MAX_SOCKETS=16
+# Sockets: web server 10, captive portal DNS 1, a spare to turn away a second
+# Telnet client, and two for each of TELNET_MAX_INTERFACES (5).
+CONFIG_LWIP_MAX_SOCKETS=22
 
 # TMP until the devcontainer is fixed to include the needed python packages
 CONFIG_WEB_MINIFY=n

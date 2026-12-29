@@ -1,0 +1,145 @@
+/* Runs on a PC. See tests/unit/test_console_host.py. */
+#include <cstdio>
+
+#include "console_session.hpp"
+
+using namespace console;
+using namespace nexus;
+
+static int failures;
+#define CHECK(x) do { if (!(x)) { std::printf("FAIL line %d: %s\n", __LINE__, #x); failures++; } } while (0)
+
+struct TestLock final : ExecutionLock {
+    bool held = false;
+    bool busy = false;
+    bool try_lock_for(std::chrono::milliseconds) override
+    {
+        return !busy && (held = true);
+    }
+    void unlock() override { held = false; }
+};
+
+struct AllowAll final : Authorizer {
+    bool may_run(InterfaceId, CommandId) override { return true; }
+};
+
+static TestLock lock;
+
+struct Backend final : CliBackend {
+    std::string last;
+    std::string run(std::string_view line) override
+    {
+        CHECK(lock.held);
+        last = line;
+        return "ran\n";
+    }
+    std::string import_json(const std::string &json) override
+    {
+        CHECK(lock.held);
+        last = json;
+        return "imported\n";
+    }
+};
+
+/* One interface and what it has written. */
+struct Terminal {
+    bool cli = false;
+    std::string out;
+    Nexus nexus;
+    Backend backend;
+    Session session;
+
+    Terminal(const CommandRegistry &registry, Authorizer &auth, bool echo = false)
+        : nexus(4, registry, lock, auth),
+          session(nexus, cli, backend, [this](std::string_view text) {
+              CHECK(!lock.held);    /* never write while holding the lock */
+              out += text;
+          }, echo)
+    {
+    }
+    std::string type(std::string_view text)
+    {
+        out.clear();
+        session.feed(text);
+        return out;
+    }
+};
+
+static void test_session()
+{
+    CommandRegistry registry;
+    AllowAll auth;
+    registry.add({100, "hello", [](InterfaceId, std::string_view) {
+                      return CommandResult::success("hi");
+                  }});
+    Terminal t(registry, auth);
+
+    CHECK(t.type("100\n") == "OK hi\n");
+    CHECK(t.type("100\r") == "OK hi\n");
+    CHECK(t.type("100\r\n") == "OK hi\n");             /* one command, not two */
+    CHECK(t.type(std::string_view("100\r\0", 5)) == "OK hi\n");
+    CHECK(t.type("1") == "" && t.type("00\n") == "OK hi\n");    /* split arrival */
+    CHECK(t.type("101\b0\n") == "OK hi\n" && t.type("101\x7f" "0\n") == "OK hi\n");
+    CHECK(t.type("\b\n\r\n") == "");
+    CHECK(t.type("999\n").starts_with("ERR 2 "));
+    CHECK(t.type(std::string(kMaxLine + 1, '1') + "\n") == "ERR line too long\n");
+    CHECK(t.type("100\n") == "OK hi\n");
+
+    lock.busy = true;
+    CHECK(t.type("100\n").starts_with("ERR 1 "));
+    lock.busy = false;
+
+    t.cli = true;
+    CHECK(t.type("get a\b b\n") == "ran\n" && t.backend.last == "get  b");
+    lock.busy = true;
+    t.backend.last.clear();
+    CHECK(t.type("set x 1\n").starts_with("ERR 1 ") && t.backend.last.empty());
+    lock.busy = false;
+
+    /* Import: nothing is locked or run until END. */
+    CHECK(t.type("import\n").starts_with("Paste"));
+    CHECK(t.type("{\nexit\n}\n") == "" && !lock.held && t.cli);
+    CHECK(t.type("END\n") == "imported\n" && t.backend.last == "{\nexit\n}\n");
+    t.type("import\n{\n");
+    CHECK(t.type("CANCEL\n") == "Cancelled\n");
+    t.type("import\n");
+    const std::string long_line = std::string(kMaxLine, 'x') + "\n";
+    t.type(long_line + long_line + long_line);
+    CHECK(t.type("END\n") == "ERR input too long\n");
+
+    CHECK(t.type("exit\n") == "OK command mode\n" && !t.cli);
+    CHECK(t.type("100\n") == "OK hi\n");
+
+    Terminal echoing(registry, auth, true);
+    CHECK(echoing.type("10x\b0\r\n") == "10x\b \b0\nOK hi\n");
+
+    /* Two interfaces do not share input or mode. */
+    Terminal a(registry, auth), b(registry, auth);
+    a.type("1");
+    a.cli = false;
+    b.cli = true;
+    CHECK(b.type("get\n") == "ran\n" && a.type("00\n") == "OK hi\n");
+}
+
+static void test_telnet_filter()
+{
+    TelnetFilter filter;
+    std::string reply;
+    CHECK(filter.filter("abc", reply) == "abc" && reply.empty());
+    /* DO ECHO, WILL NAWS, then a subnegotiation, split across reads. */
+    CHECK(filter.filter("1\xff\xfd", reply) == "1");
+    CHECK(filter.filter("\x01" "0\xff\xfb\x1f\xff\xfa\x1f", reply) == "0");
+    CHECK(filter.filter("zz\xff\xf0" "0", reply) == "0");
+    CHECK(reply == "\xff\xfc\x01\xff\xfe\x1f");
+    reply.clear();
+    CHECK(filter.filter("\xff\xfc\x01\xff\xfe\x01\xff\xf1", reply) == "" && reply.empty());
+    CHECK(filter.filter("\xff\xff", reply) == "\xff");
+}
+
+int main()
+{
+    test_session();
+    test_telnet_filter();
+    std::printf("%d failures\n", failures);
+    return failures != 0;
+}

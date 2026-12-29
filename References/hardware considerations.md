@@ -27,6 +27,10 @@ For communications like RS-232 or RS-385, other special voltages might be needed
 
 See [Power Input](#power-input) for input protection details.
 
+### Sensing
+
+Maybe to support running on a ~12v battery, sensing of the input voltage would allow for a battery % calculation. This could be presented as a sensor and/or to trigger macros
+
 ## External Connections
 
 Generally, all the external connections should have ESD protection. This includes Radio Ports and GPIO ports.

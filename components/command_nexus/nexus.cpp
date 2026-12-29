@@ -42,4 +42,13 @@ CommandResult Nexus::submit(std::string_view input)
     return command->handler(id_, parsed->arguments);
 }
 
+CommandResult Nexus::run_locked(const std::function<CommandResult()> &work)
+{
+    if (!lock_.try_lock_for(busy_timeout_)) {
+        return CommandResult::failure(ErrorCode::Busy, "Busy, try again");
+    }
+    const std::lock_guard guard(lock_, std::adopt_lock);
+    return work();
+}
+
 }  // namespace nexus

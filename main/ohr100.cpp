@@ -16,9 +16,27 @@
 #include "esp_err.h"
 #include "nvs_flash.h"
 #include "config_store.hpp"
-#include "serial_config.hpp"
+#include "console.hpp"
 #include "web_server.hpp"
 #include "network.hpp"
+
+#if CONFIG_OHR_TEST_COMMANDS
+/* "999 NNN" keeps the execution lock for NNN tenths of a second. */
+static bool register_test_commands(nexus::CommandRegistry &registry)
+{
+    return registry.add({999, "test: hold the lock",
+                         [](nexus::InterfaceId id, std::string_view args) {
+                             const auto tenths = nexus::parse_digits(args, 3);
+                             if (!tenths) {
+                                 return nexus::CommandResult::failure(
+                                     nexus::ErrorCode::InvalidArgument, "Expected 3 digits");
+                             }
+                             printf("TEST lock held by %u\n", id);
+                             vTaskDelay(pdMS_TO_TICKS(*tenths * 100));
+                             return nexus::CommandResult::success("held");
+                         }}) == nexus::RegisterError::None;
+}
+#endif
 
 extern "C" void app_main(void)
 {
@@ -37,23 +55,25 @@ extern "C" void app_main(void)
     /* Each feature registers its own settings as it starts. */
     auth::Auth &users = auth::start();  /* first: it adds settings before other tasks start */
 
+    console::add_telnet_settings();
+
     /* All commands are registered before any interface takes them. */
     static nexus::CommandRegistry registry;
     static nexus::FreeRtosLock lock;
     bool registered = auth::register_commands(registry, users);
-    registered &= nexus::register_builtin_commands(registry, [](nexus::InterfaceId id) {
-        if (id != nexus::kUartInterface) {
-            return false;
-        }
-        serial::enter_cli();
-        return true;
-    });
+    registered &= nexus::register_builtin_commands(registry, console::enter_cli);
+#if CONFIG_OHR_TEST_COMMANDS
+    registered &= register_test_commands(registry);
+#endif
     ESP_ERROR_CHECK(registered ? ESP_OK : ESP_FAIL);
-    static nexus::Nexus console(nexus::kUartInterface, registry, lock, users);
+    static nexus::Nexus uart(nexus::kUartInterface, registry, lock, users);
 
     ESP_ERROR_CHECK(net::start());
     ESP_ERROR_CHECK(web::start());
-    ESP_ERROR_CHECK(serial::start(console));
+    ESP_ERROR_CHECK(console::start_uart(uart));
+    ESP_ERROR_CHECK(console::start_telnet(registry, lock, users, [&users](nexus::InterfaceId id) {
+        users.end_session(id);
+    }));
 
     // TODO use ESP_LOGI()
     printf("All tasks started\n");

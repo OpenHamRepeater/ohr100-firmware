@@ -10,6 +10,7 @@
 - when CLI is added, deny setting/updating any usernames to strings that are not compatible with the command mode input
 - add a test which validates that backspace works in command mode and in CLI mode
 - fix auth timeouts not working
+- TODO add serial/uart settings for things like baudrate, flow control, etc.
 
 ## Networking
 

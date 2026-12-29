@@ -1,11 +1,11 @@
 idf_component_register(
     SRCS
         "ohr100.cpp"
-        "serial_config.cpp"
     PRIV_REQUIRES
         auth
         command_nexus
         config_store
+        console
         esp_driver_gpio
         esp_driver_uart
         esp_psram

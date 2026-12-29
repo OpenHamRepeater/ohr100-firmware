@@ -9,3 +9,6 @@ CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
 # QEMU's PSRAM emulation often segfaults the emulator during startup
 # (psram_transfer in hw/misc/ssi_psram.c). Nothing tested depends on PSRAM.
 CONFIG_SPIRAM=n
+
+# Command 999, for the mutex tests
+CONFIG_OHR_TEST_COMMANDS=y

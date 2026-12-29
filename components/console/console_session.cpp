@@ -1,0 +1,158 @@
+#include "console_session.hpp"
+
+namespace console {
+
+Session::Session(nexus::Nexus &nexus, bool &cli, CliBackend &backend, Writer write, bool echo)
+    : nexus_(nexus), cli_(cli), backend_(backend), write_(std::move(write)), echo_(echo)
+{
+}
+
+void Session::feed(std::string_view bytes)
+{
+    for (const char c : bytes) {
+        const bool second_of_crlf = (c == '\n' && previous_ == '\r');
+        previous_ = c;
+        /* NUL follows a bare CR on Telnet. */
+        if (second_of_crlf || c == '\0') {
+            continue;
+        }
+        if (c == '\r' || c == '\n') {
+            if (echo_) {
+                print("\n");
+            }
+            if (importing_) {
+                import_line();
+            } else {
+                line_done();
+            }
+            line_.clear();
+            line_fits_ = true;
+        } else if (c == '\b' || c == 0x7f) {
+            if (!line_.empty()) {
+                line_.pop_back();
+                if (echo_) {
+                    print("\b \b");
+                }
+            }
+        } else if (line_.size() < kMaxLine) {
+            line_ += c;
+            if (echo_) {
+                print(std::string_view(&c, 1));
+            }
+        } else {
+            line_fits_ = false;
+        }
+    }
+}
+
+void Session::run_cli(const std::function<std::string()> &work)
+{
+    const nexus::CommandResult result =
+        nexus_.run_locked([&] { return nexus::CommandResult::success(work()); });
+    if (result.ok()) {
+        print(result.message);
+    } else {
+        print("ERR " + std::to_string(result.errorCode) + " " + result.message + "\n");
+    }
+}
+
+void Session::line_done()
+{
+    if (!line_fits_) {
+        print("ERR line too long\n");
+    } else if (!cli_) {
+        if (line_.empty()) {
+            return;
+        }
+        const nexus::CommandResult result = nexus_.submit(line_);
+        std::string reply =
+            result.ok() ? "OK" : "ERR " + std::to_string(result.errorCode);
+        if (!result.message.empty()) {
+            reply += " " + result.message;
+        }
+        print(reply + "\n");
+    } else if (line_ == "exit") {
+        cli_ = false;
+        print("OK command mode\n");
+    } else if (line_ == "import") {
+        importing_ = true;
+        json_.clear();
+        json_fits_ = true;
+        print("Paste JSON, then END (or CANCEL)\n");
+    } else if (!line_.empty()) {
+        run_cli([this] { return backend_.run(line_); });
+    }
+}
+
+/* Collect JSON lines up to a line saying END (or CANCEL), then import. Other
+ * interfaces carry on meanwhile: nothing is locked until END. */
+void Session::import_line()
+{
+    if (line_ != "END" && line_ != "CANCEL") {
+        if (!line_fits_ || json_.size() + line_.size() + 2 > kMaxJson) {
+            json_fits_ = false;     /* keep reading so the rest is not run */
+        } else {
+            json_ += line_;
+            json_ += '\n';
+        }
+        return;
+    }
+    importing_ = false;
+    if (line_ == "CANCEL") {
+        print("Cancelled\n");
+    } else if (!json_fits_) {
+        print("ERR input too long\n");
+    } else {
+        run_cli([this] { return backend_.import_json(json_); });
+    }
+    std::string().swap(json_);
+}
+
+std::string TelnetFilter::filter(std::string_view input, std::string &reply)
+{
+    constexpr unsigned char kIac = 255, kSe = 240, kSb = 250, kWill = 251, kWont = 252,
+                            kDo = 253, kDont = 254;
+    std::string data;
+    for (const char raw : input) {
+        const auto c = static_cast<unsigned char>(raw);
+        switch (state_) {
+        case State::Data:
+            if (c == kIac) {
+                state_ = State::Command;
+            } else {
+                data += raw;
+            }
+            break;
+        case State::Command:
+            state_ = State::Data;
+            if (c == kIac) {
+                data += raw;
+            } else if (c >= kWill && c <= kDont) {
+                verb_ = c;
+                state_ = State::Option;
+            } else if (c == kSb) {
+                state_ = State::Sub;
+            }
+            break;
+        case State::Option:
+            if (verb_ == kDo || verb_ == kWill) {
+                reply += static_cast<char>(kIac);
+                reply += static_cast<char>(verb_ == kDo ? kWont : kDont);
+                reply += raw;
+            }
+            state_ = State::Data;
+            break;
+        case State::Sub:
+            if (c == kIac) {
+                state_ = State::SubCommand;
+            }
+            break;
+        case State::SubCommand:
+            state_ = c == kSe ? State::Data : State::Sub;
+            break;
+        }
+    }
+    return data;
+}
+
+}  // namespace console

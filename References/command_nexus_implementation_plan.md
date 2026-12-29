@@ -322,15 +322,15 @@ The UART console is interface `4`. Refactor the existing serial command handling
 
 Provide configuration for:
 
-- `telnet_interface_count`, default `0`.
-- `telnet_start_port`, the first TCP port to use.
+- `telnet.count`, default `0`.
+- `telnet.port`, the first TCP port to use.
 
 Define a compile-time `MAX_TELNET_INTERFACES`, at most `5` so interface IDs stay one digit, based on ESP memory, socket limits, and other firmware services. Validate the configured count against this maximum.
 
 For a configured count `N`, assign:
 
 - Interface IDs `5` through `4 + N`.
-- TCP ports `telnet_start_port` through `telnet_start_port + N - 1`.
+- TCP ports `telnet.port` through `telnet.port + N - 1`.
 
 For example, a count of `3` and start port `2323` maps interface IDs `5`, `6`, and `7` to TCP ports `2323`, `2324`, and `2325` respectively.
 
@@ -574,7 +574,7 @@ A user on radio port 1 is allowed to get and set the courtesy tone frequency. Th
 
 ### A.3 Telnet mapping
 
-With `telnet_interface_count = 3` and `telnet_start_port = 2323`:
+With `telnet.count = 3` and `telnet.port = 2323`:
 
 | Interface ID | TCP port |
 |---:|---:|

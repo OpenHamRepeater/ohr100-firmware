@@ -1,0 +1,14 @@
+# console_session.cpp is plain C++, so it can be tested on a PC.
+idf_component_register(
+    SRCS
+        "config_cli.cpp"
+        "console_session.cpp"
+        "telnet_server.cpp"
+        "uart_console.cpp"
+    INCLUDE_DIRS "include"
+    REQUIRES command_nexus
+    PRIV_REQUIRES
+        config_store
+        esp_driver_uart
+        lwip
+)

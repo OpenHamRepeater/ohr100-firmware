@@ -1,0 +1,11 @@
+menu "Telnet"
+
+    config TELNET_MAX_INTERFACES
+        int "Most Telnet ports that can be enabled"
+        range 1 5
+        default 5
+        help
+            Each port uses two sockets, so keep LWIP_MAX_SOCKETS at least
+            12 + twice this.
+
+endmenu

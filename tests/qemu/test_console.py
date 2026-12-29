@@ -7,7 +7,7 @@ def test_starts_in_command_mode(device):
     assert device.type("101 01 999999").startswith("ERR 3")
     assert device.type("101 01 123456") == "OK Logged in as 01"
     assert device.type("1 0 0") == "OK Controller Active"
-    assert device.type("999").startswith("ERR 2")
+    assert device.type("998").startswith("ERR 2")
     assert device.type("102") == "OK Logged out"
     assert device.type("100").startswith("ERR 3")
 
