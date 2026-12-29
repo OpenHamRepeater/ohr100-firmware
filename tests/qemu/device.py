@@ -40,24 +40,29 @@ def run(command, **kwargs):
                          + (result.stdout + result.stderr)[-4000:])
 
 
-def build_firmware() -> tuple[Path, Path]:
-    """Build in build-test/. Returns the flash and eFuse images for QEMU."""
+def build_firmware(build_dir: Path = BUILD) -> tuple[Path, Path]:
+    """Build the shared firmware images in build_dir.
+
+    The pytest session builds these once. Each Device copies both images into
+    its own temporary directory so emulated flash/eFuse state stays isolated.
+    """
     idf_path = os.environ.get("IDF_PATH")
     if not idf_path:
         raise SetupError("IDF_PATH is not set. Run the tests from an ESP-IDF shell.")
+    build_dir.mkdir(parents=True, exist_ok=True)
     run([sys.executable, f"{idf_path}/tools/idf.py",
-         "-B", str(BUILD), f"-DSDKCONFIG={BUILD}/sdkconfig",
+         "-B", str(build_dir), f"-DSDKCONFIG={build_dir}/sdkconfig",
          "-DSDKCONFIG_DEFAULTS=sdkconfig.defaults;tests/qemu/sdkconfig.qemu",
          "build"], cwd=PROJECT)
 
-    flash = BUILD / "qemu_flash.bin"
+    flash = build_dir / "qemu_flash.bin"
     run([sys.executable, "-m", "esptool", "--chip", "esp32s3", "merge-bin",
-         "-o", str(flash), "--pad-to-size", "16MB", "@flash_args"], cwd=BUILD)
+         "-o", str(flash), "--pad-to-size", "16MB", "@flash_args"], cwd=build_dir)
 
     # The same blank eFuses that "idf.py qemu" uses.
     sys.path.insert(0, f"{idf_path}/tools")
     from idf_py_actions.qemu_ext import QEMU_TARGETS
-    efuse = BUILD / "qemu_efuse.bin"
+    efuse = build_dir / "qemu_efuse.bin"
     efuse.write_bytes(QEMU_TARGETS["esp32s3"].default_efuse)
     return flash, efuse
 
@@ -78,12 +83,13 @@ class Response:
 
 
 class Device:
-    """One emulated unit. Its flash, and so its settings, survive restart()."""
+    """One emulated unit. Its flash/eFuse and settings survive restart()."""
 
     def __init__(self, flash: Path, efuse: Path, work_dir: Path):
         self.flash = work_dir / "flash.bin"
+        self.efuse = work_dir / "efuse.bin"
         shutil.copy(flash, self.flash)     # every device starts factory fresh
-        self.efuse = efuse
+        shutil.copy(efuse, self.efuse)     # eFuse state is private to this device
         self._log = bytearray()
         self._read = 0          # how far expect() has got
         self._syncs = 0

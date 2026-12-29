@@ -4,8 +4,13 @@ From the project root, in an ESP-IDF shell:
 
 ```sh
 python -m pip install -r tests/requirements.txt    # once
-python -m pytest tests
+python -m pytest tests -n 2
 ```
+
+`pytest-xdist` runs tests in parallel. The QEMU firmware is built once per
+pytest run and its completed images are shared by all workers. Each test gets
+its own flash and eFuse copies, so changes made by one test cannot affect another.
+Adjust `-n 2` to match the resources available on your host.
 
 | Folder | What it covers | Needs |
 |---|---|---|
@@ -17,13 +22,12 @@ tests fail instead, so a broken setup cannot look like a pass.
 
 ```sh
 python -m pytest tests -m "not qemu"       # fast ones only
-python -m pytest tests/qemu -k boot        # a few of the QEMU ones
+python -m pytest tests/qemu -k boot -n 2  # a few of the QEMU ones, in parallel
 ```
 
 ## QEMU tests
 
-The firmware is built into `build-test/` with `qemu/sdkconfig.qemu` added. Each
-test boots its own factory-fresh copy. Install QEMU once:
+Each test boots its own factory-fresh copy. Install QEMU once:
 
 ```sh
 python $IDF_PATH/tools/idf_tools.py install qemu-xtensa
