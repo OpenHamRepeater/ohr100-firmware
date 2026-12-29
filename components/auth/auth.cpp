@@ -43,8 +43,8 @@ void Auth::refresh()
 Auth::Data Auth::factory_data(std::string admin_hash)
 {
     Data data;
-    data.users[kNobody] = {.name = "nobody"};
-    data.users[kAdmin] = {.name = "admin",
+    data.users[kNobody] = {.name = "NOBODY"};
+    data.users[kAdmin] = {.name = "ADMIN",
                           .password_hash = std::move(admin_hash),
                           .commands = {kAll}};
     return data;
@@ -81,6 +81,13 @@ bool Auth::user_exists(UserId id)
 {
     refresh();
     return data_.users.contains(id);
+}
+
+std::string Auth::user_name(UserId id)
+{
+    refresh();
+    const User *user = find(id);
+    return user ? user->name : std::string();
 }
 
 bool Auth::create_user(UserId id, std::string_view name)

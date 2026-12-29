@@ -4,8 +4,9 @@ control,,TX inhibit,interface ID (or self if unset),-,Disable sending PTT and au
 control,,TX enable,interface ID (or self if unset),-,Enable sending PTT and audio on the port,,Gets the TX inhibit status for the port
 id,,set callsign,first char,remaining chars,"sets the callsign used for IDs, See Character Lookup Table",,gets the callsign as letters.
 access,,login,user ID (2 digits),password (digits),Login the current access method (port or serial) as the specified user,,
-access,,set command user,command,user ID,Allows the specified user to use the specified command,,-
+access,,set command user,user ID,command,Allows the specified user to use the specified command,,-
 access,,logout,-,-,"Removes any user ID associated to the current access method. It returns to ""nobody"" permissions",,-
+access,110,whoami,-,-,"Returns the ID and name of the logged in user",-,-
 ui,,set output format,"1: CW, 2: DTMF, 3: voice",interface ID (or self if unset),Sets the method used to output status or getter'd values to ports.,,Gets the output format for the current port
 control,,set courtesy tone frequency,frequency in Hz,interface ID (or self if unset),Set the tone played as a courtest tone at the end of a transmission,,Gets the courtesy tone frequency
 control,,Set courtesy tone status,"0: off, 1: on",interface ID (or self if unset),Enable or disable the courtesy tone,,Gets the courtesy tone status
@@ -18,7 +19,7 @@ access,,create user,user ID,optional username,Creates a new user with no allowed
 clock,,set time,hour (24 hour),"minute, second",Sets the clock to the provided time,,
 id,,set ID method,"1: CW, 2: voice synth, 3: recording",interface ID (or self if unset),Sets what method of identification is used,1,Gets the ID method
 auth,,set login idle timeout,time in 10s,interface ID (or self if unset),Sets how long an interface must have no commands run before automatically logging out the user,3,Gets the timeout
-cli,110,Switch text interface to CLI mode,-,-,"Switches the text-based interface (UART and telnet) to the CLI mode. Use ""exit"" to switch back to command mode",,-
+cli,111,Switch text interface to CLI mode,-,-,"Switches the text-based interface (UART and telnet) to the CLI mode. Use ""exit"" to switch back to command mode",,-
 status,100,Healthcheck,-,-,"Returns ""Controller Active"" to show that the controller is working and accepting commands",-,-
 mock,000,Allow All,-,-,Used for permissions. Allows user with permission to run this "command" to run all commands. e.g. Admin permission.,-,-
 mock,001,Allow Modifying other interfaces,-,-,"Used for permissions. Also required to run a command that interacts with an interface other than the one it came in on.",-,-

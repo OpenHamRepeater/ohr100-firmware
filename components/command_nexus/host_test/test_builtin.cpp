@@ -40,12 +40,12 @@ int main()
     CHECK(!uart.submit("1001").ok());
 
     auth.allow = false;
-    CHECK(!uart.submit("100").ok() && !uart.submit("110").ok() && entered == 0);
+    CHECK(!uart.submit("100").ok() && !uart.submit("111").ok() && entered == 0);
     auth.allow = true;
 
-    CHECK(!radio.submit("110").ok() && entered == 0);
-    CHECK(!uart.submit("1101").ok() && entered == 0);
-    CHECK(uart.submit("1 1 0\r\n").ok() && entered == kUartInterface);
+    CHECK(!radio.submit("111").ok() && entered == 0);
+    CHECK(!uart.submit("1111").ok() && entered == 0);
+    CHECK(uart.submit("1 1 1\r\n").ok() && entered == kUartInterface);
 
     std::printf("%d failures\n", failures);
     return failures != 0;

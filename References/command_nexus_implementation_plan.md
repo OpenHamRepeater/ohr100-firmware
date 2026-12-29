@@ -278,7 +278,7 @@ Text is encoded as two-digit ASCII codes (Section 5.3). Digits are `48`-`57` and
 
 ### 7.3 Text input and completion
 
-UART and Telnet transports collect input until CR, LF, or CR/LF. Normalize line endings so CR/LF produces one command, not two. Strip line terminators before passing the command to Nexus.
+UART and Telnet transports collect input until CR, LF, or CR/LF. A `;` and everything after it is ignored, except inside pasted import JSON. Normalize line endings so CR/LF produces one command, not two. Strip line terminators before passing the command to Nexus.
 
 Each text interface has a bounded input buffer. Define and validate a maximum command-line length; report an invalid/too-long input rather than overflowing or silently truncating it.
 
@@ -290,7 +290,7 @@ Radio interfaces (`1`-`3`) cannot switch to CLI mode. UART (`4`) and Telnet (`5`
 
 The detailed CLI command set and behavior remain outside this plan.
 
-For now, CLI mode is the existing serial config commands, unchanged and with no permission checks, plus `exit`. Command `110` enters it, so a user needs permission for `110`, but CLI mode stays open after that session ends. Prefix registration and CLI permissions wait for the CLI design.
+For now, CLI mode is the existing serial config commands, unchanged and with no permission checks, plus `exit`. Command `111` enters it, so a user needs permission for `111`, but CLI mode stays open after that session ends. Prefix registration and CLI permissions wait for the CLI design.
 
 ## 8. Execution mutex
 

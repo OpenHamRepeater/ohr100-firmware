@@ -34,7 +34,7 @@ With 4 digit arguments, `0800` acts on the sender and `08002` on radio port 2.
 
 ## Built-in commands
 
-`100` is the healthcheck. `110` puts the serial console in CLI mode, which is
+`100` is the healthcheck. `111` puts the serial console in CLI mode, which is
 the plain config command set; `exit` returns to command mode.
 
 ## Tests

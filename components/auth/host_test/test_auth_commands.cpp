@@ -44,19 +44,30 @@ int main()
     CHECK(code(uart, "101") == ErrorCode::NotAuthorized);
     CHECK(uart.submit("101 01 1234").message == "Logged in as 01");
 
+    /* whoami: needs permission like any command, and names the sender. */
+    CHECK(uart.submit("110").message == "01 ADMIN");
+    CHECK(!ok(uart, "1101"));
+    CHECK(code(radio, "110") == ErrorCode::NotAuthorized);
+    CHECK(ok(uart, "106 00 110"));
+    CHECK(radio.submit("110").message == "00 NOBODY");
+    CHECK(ok(uart, "107 00 110") && ok(uart, "103 09"));
+    CHECK(ok(uart, "105 09 9999") && ok(uart, "106 09 110") && ok(radio, "101099999"));
+    CHECK(radio.submit("110").message == "09");         /* no name */
+    CHECK(ok(radio, "102") && ok(uart, "104 09"));
+
     CHECK(ok(uart, "103 07 7980"));                 /* name "OP" */
     CHECK(!ok(uart, "103 07"));                     /* exists */
     CHECK(!ok(uart, "103 08 7"));                   /* odd length name */
     CHECK(ok(uart, "105 07 7777"));
     CHECK(!ok(uart, "105 07 12"));
-    CHECK(ok(uart, "106 103 07"));
-    CHECK(!ok(uart, "106 10307 1"));
-    CHECK(ok(uart, "106 001 07") && ok(uart, "107 001 07"));
+    CHECK(ok(uart, "106 07 103"));
+    CHECK(!ok(uart, "106 07103 1"));
+    CHECK(ok(uart, "106 07 001") && ok(uart, "107 07 001"));
 
     CHECK(ok(radio, "101077777"));
     CHECK(ok(radio, "10309"));                      /* create user, as granted */
     CHECK(code(radio, "10409") == ErrorCode::NotAuthorized);
-    CHECK(ok(uart, "107 103 07"));
+    CHECK(ok(uart, "107 07 103"));
     CHECK(code(radio, "10310") == ErrorCode::NotAuthorized);
     CHECK(ok(radio, "102") && a.current_user(1) == kNobody);
 
@@ -80,19 +91,19 @@ int main()
     CHECK(target(command::kGetIdleTimeout, "5") == 5);
 
     /* Without 001 a user can use these on their own interface only. */
-    CHECK(ok(uart, "106 108 07") && ok(uart, "106 109 07"));
+    CHECK(ok(uart, "106 07 108") && ok(uart, "106 07 109"));
     CHECK(ok(radio, "101077777"));
     CHECK(ok(radio, "109") && ok(radio, "1091") && ok(radio, "1080061"));
     CHECK(code(radio, "1092") == ErrorCode::NotAuthorized);
     CHECK(code(radio, "1080092") == ErrorCode::NotAuthorized);
     CHECK(a.idle_timeout(2) == 0s);             /* unchanged */
-    CHECK(ok(uart, "106 001 07"));
+    CHECK(ok(uart, "106 07 001"));
     CHECK(ok(radio, "1092") && ok(radio, "1080092"));
     CHECK(a.idle_timeout(2) == 90s);
     CHECK(ok(radio, "102"));
 
     /* Login and logout work whatever the permission lists say. */
-    CHECK(!ok(uart, "107 101 00"));
+    CHECK(!ok(uart, "107 00 101"));
     CHECK(ok(uart, "104 07") && !ok(uart, "104 01"));
     CHECK(!a.user_exists(7));
 

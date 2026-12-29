@@ -207,7 +207,7 @@ class Device:
             return
         reply = self.type(f"101 01 {self.admin_password}")
         assert reply.startswith("OK"), reply
-        reply = self.type("110")
+        reply = self.type("111")
         assert reply.startswith("OK"), reply
         self._cli = True
 

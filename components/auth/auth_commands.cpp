@@ -37,15 +37,15 @@ std::optional<UserId> leading_user(std::string_view args)
     return user ? std::optional<UserId>(*user) : std::nullopt;
 }
 
-/* command(3) user(2) */
+/* user(2) command(3) */
 template <typename Change>
 CommandResult change_permission(std::string_view args, Change change)
 {
     if (args.size() != nexus::kCommandIdDigits + kUserIdLength) {
         return bad_argument();
     }
-    const auto item = nexus::parse_digits(args.substr(0, nexus::kCommandIdDigits), nexus::kCommandIdDigits);
-    const auto user = nexus::parse_digits(args.substr(nexus::kCommandIdDigits), kUserIdLength);
+    const auto user = leading_user(args);
+    const auto item = nexus::parse_digits(args.substr(kUserIdLength), nexus::kCommandIdDigits);
     return done(item && user && change(*user, *item), "Permission updated");
 }
 
@@ -76,6 +76,16 @@ bool register_commands(nexus::CommandRegistry &registry, Auth &auth)
             }
             auth.end_session(source);
             return CommandResult::success("Logged out");
+        });
+    add(command::kWhoami, "whoami",
+        [&auth](InterfaceId source, std::string_view args) {
+            if (!args.empty()) {
+                return bad_argument();
+            }
+            const UserId user = auth.current_user(source);
+            const std::string name = auth.user_name(user);
+            return CommandResult::success(
+                std::format("{:02}{}{}", user, name.empty() ? "" : " ", name));
         });
     add(command::kCreateUser, "create user",
         [&auth](InterfaceId, std::string_view args) {

@@ -111,6 +111,8 @@ public:
     bool grant_command(UserId id, nexus::CommandId command);
     bool revoke_command(UserId id, nexus::CommandId command);
     bool user_exists(UserId id);
+    /* Empty if the user has no name or does not exist. */
+    std::string user_name(UserId id);
 
     bool login(nexus::InterfaceId interface, UserId id, std::string_view password);
     void end_session(nexus::InterfaceId interface);

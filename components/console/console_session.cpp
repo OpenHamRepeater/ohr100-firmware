@@ -56,8 +56,25 @@ void Session::run_cli(const std::function<std::string()> &work)
     }
 }
 
+/* The line without its comment: ';' and everything after it */
+static std::string_view without_comment(std::string_view line)
+{
+    const size_t comment = line.find(';');
+    if (comment == std::string_view::npos) {
+        return line;
+    }
+    return line.substr(0, comment);
+    // remove trailing whitespace after removing comment
+    // line = line.substr(0, comment);
+    // const size_t last = line.find_last_not_of(" \t");
+    // return line.substr(0, last == std::string_view::npos ? 0 : last + 1);
+}
+
 void Session::line_done()
 {
+    if (line_fits_) {
+        line_.resize(without_comment(line_).size());
+    }
     if (!line_fits_) {
         print("ERR line too long\n");
     } else if (!cli_) {
@@ -88,7 +105,10 @@ void Session::line_done()
  * interfaces carry on meanwhile: nothing is locked until END. */
 void Session::import_line()
 {
-    if (line_ != "END" && line_ != "CANCEL") {
+    /* JSON is kept whole, as its strings may hold ';'. Only the line that ends
+     * it may carry a comment. */
+    const std::string_view word = without_comment(line_);
+    if (word != "END" && word != "CANCEL") {
         if (!line_fits_ || json_.size() + line_.size() + 2 > kMaxJson) {
             json_fits_ = false;     /* keep reading so the rest is not run */
         } else {
@@ -98,7 +118,7 @@ void Session::import_line()
         return;
     }
     importing_ = false;
-    if (line_ == "CANCEL") {
+    if (word == "CANCEL") {
         print("Cancelled\n");
     } else if (!json_fits_) {
         print("ERR input too long\n");

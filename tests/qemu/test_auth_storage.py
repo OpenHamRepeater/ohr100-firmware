@@ -20,7 +20,7 @@ def exported_users(device):
 
 def test_export_redacts_passwords(device):
     admin = exported_users(device)[1]
-    assert admin == {"id": 1, "name": "admin", "password": "000000", "commands": [0]}
+    assert admin == {"id": 1, "name": "ADMIN", "password": "000000", "commands": [0]}
 
 
 def test_import_replaces_users_and_they_survive_a_restart(device):
@@ -29,6 +29,7 @@ def test_import_replaces_users_and_they_survive_a_restart(device):
     assert device.command(f"import\n{document}\nEND").endswith("OK imported")
     device.restart()
     device.admin_password = "2468"
+    assert [u["name"] for u in exported_users(device)] == ["NOBODY", "ADMIN", "op"]
     assert exported_users(device)[2] == {**operator, "password": "000000"}
     assert "1357" not in device.command("export")
 

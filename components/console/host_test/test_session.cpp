@@ -85,6 +85,10 @@ static void test_session()
     CHECK(t.type(std::string(kMaxLine + 1, '1') + "\n") == "ERR line too long\n");
     CHECK(t.type("100\n") == "OK hi\n");
 
+    CHECK(t.type("100 ; say hello\n") == "OK hi\n");
+    CHECK(t.type("1;00\n").starts_with("ERR 4 "));      /* the rest is gone */
+    CHECK(t.type("; only a comment\n") == "" && t.type("   ; indented\r\n") == "");
+
     lock.busy = true;
     CHECK(t.type("100\n").starts_with("ERR 1 "));
     lock.busy = false;
@@ -95,6 +99,15 @@ static void test_session()
     t.backend.last.clear();
     CHECK(t.type("set x 1\n").starts_with("ERR 1 ") && t.backend.last.empty());
     lock.busy = false;
+
+    CHECK(t.type("set x a b  ; why\n") == "ran\n" && t.backend.last == "set x a b");
+    t.backend.last.clear();
+    CHECK(t.type("  ; nothing\n") == "" && t.backend.last.empty());
+    CHECK(t.type("import ; next comes JSON\n").starts_with("Paste"));
+    CHECK(t.type("{\"name\": \"a;b\"}\n") == "");
+    CHECK(t.type("END ; done\n") == "imported\n" && t.backend.last == "{\"name\": \"a;b\"}\n");
+    CHECK(t.type("exit ; bye\n") == "OK command mode\n" && !t.cli);
+    t.cli = true;
 
     /* Import: nothing is locked or run until END. */
     CHECK(t.type("import\n").starts_with("Paste"));

@@ -8,7 +8,7 @@
 namespace nexus {
 
 inline constexpr CommandId kHealthcheckCommandId = 100;
-inline constexpr CommandId kCliModeCommandId = 110;     /* PROVISIONAL number */
+inline constexpr CommandId kCliModeCommandId = 111;
 
 /* Puts an interface in CLI mode. false if it has none. */
 using EnterCli = std::function<bool(InterfaceId)>;

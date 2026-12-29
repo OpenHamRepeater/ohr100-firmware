@@ -124,7 +124,7 @@ int main()
     /* Export redacts; no saved data means the factory users. */
     const auto factory = Auth::export_users({});
     CHECK(factory.size() == 2 && factory[0].id == 0 && factory[0].password.empty());
-    CHECK(factory[1].name == "admin" && factory[1].password == "000000" &&
+    CHECK(factory[1].name == "ADMIN" && factory[1].password == "000000" &&
           factory[1].commands == std::vector<int>{0});
     CHECK(!Auth::import_users(factory, hasher));    /* redacted */
 

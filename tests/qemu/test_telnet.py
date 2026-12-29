@@ -61,7 +61,7 @@ def test_same_as_the_serial_console(device, clients):
     assert client.type("export").startswith("ERR 4")        # command mode first
     assert client.type(LOGIN) == "OK Logged in as 01"
     assert client.type("1 0 0") == "OK Controller Active"
-    assert client.type("110").startswith("OK CLI mode")
+    assert client.type("111").startswith("OK CLI mode")
     assert client.type("get wifi.channel") == "OK 6"
     assert client.type("exit") == "OK command mode"
     # Line endings, backspace and the client's option requests.
@@ -86,7 +86,7 @@ def test_login_ends_with_the_connection(device, clients):
     enable(device, 1)
     first = clients()
     first.type(LOGIN)
-    first.type("110")
+    first.type("111")
     first.close()
     second = clients()
     assert second.type("100").startswith("ERR 3")           # not logged in, not in CLI
@@ -103,7 +103,7 @@ def test_interfaces_do_not_affect_each_other(device, clients):
     assert b.type("100").startswith("ERR 3")
     assert device.type("100").startswith("ERR 3")
 
-    assert a.type("110").startswith("OK CLI mode")
+    assert a.type("111").startswith("OK CLI mode")
     assert b.type("get wifi.channel").startswith("ERR 4")   # still command mode
     assert device.type("get wifi.channel").startswith("ERR 4")
 
@@ -127,7 +127,7 @@ def test_more_ports_leave_connections_alone(device, clients):
     assert first.type("100") == "OK Controller Active"
     assert second.type("100").startswith("ERR 3")
     third.type(LOGIN)
-    third.type("110")
+    third.type("111")
     assert third.type("get telnet.count") == "OK 3"
 
 
@@ -154,7 +154,7 @@ def test_removing_your_own_port(device, clients):
     enable(device, 1)
     client = clients()
     client.type(LOGIN)
-    client.type("110")
+    client.type("111")
     assert client.type("set telnet.count 0") == "OK"        # reply, then closed
     assert client.closed()
     assert device.command("get telnet.count") == "OK 0"
@@ -218,7 +218,7 @@ def test_busy_after_the_timeout(device, clients):
 
 def test_cli_commands_wait_for_the_lock_too(device, clients):
     a, b = two_logged_in(device, clients)
-    b.type("110")
+    b.type("111")
     busy_wait(device, a, 50)
     assert b.type("set wifi.channel 3").startswith("ERR 1")
     assert a.line() == "OK held"
@@ -227,7 +227,7 @@ def test_cli_commands_wait_for_the_lock_too(device, clients):
 
 def test_an_unfinished_import_holds_nothing(device, clients):
     a, b = two_logged_in(device, clients)
-    a.type("110")
+    a.type("111")
     assert a.type("import").startswith("Paste")
     a.send('{"format": 1,\r\n')
     assert b.type("100") == "OK Controller Active"

@@ -13,9 +13,9 @@ def test_starts_in_command_mode(device):
 
 
 def test_cli_mode_and_back(device):
-    assert device.type("110").startswith("ERR 3")
+    assert device.type("111").startswith("ERR 3")
     device.type("101 01 123456")
-    assert device.type("110").startswith("OK CLI mode")
+    assert device.type("111").startswith("OK CLI mode")
     assert device.type("get wifi.channel") == "OK 6"
     assert device.type("exit") == "OK command mode"
     assert device.type("100") == "OK Controller Active"    # still logged in
@@ -25,13 +25,20 @@ def test_users_made_by_command_survive_a_restart(device):
     device.type("101 01 123456")
     assert device.type("103 07 7980").startswith("OK")     # user 07, "OP"
     assert device.type("105 07 7777").startswith("OK")
-    assert device.type("106 100 07").startswith("OK")
+    assert device.type("106 07 100").startswith("OK")
     assert device.type("108 006").startswith("OK")         # 60 s on this port
 
     device.restart()
     assert device.type("101 07 7777") == "OK Logged in as 07"
     assert device.type("100") == "OK Controller Active"
-    assert device.type("110").startswith("ERR 3")
+    assert device.type("111").startswith("ERR 3")
     assert device.type("109").startswith("ERR 3")
     device.type("101 01 123456")
     assert device.type("109") == "OK 6"
+
+
+def test_whoami_and_comments(device):
+    assert device.type("101 01 123456 ; log in") == "OK Logged in as 01"
+    assert device.type("110 ; who am I") == "OK 01 ADMIN"
+    assert device.type("111").startswith("OK CLI mode")
+    assert device.type("get wifi.channel ; the AP's") == "OK 6"
