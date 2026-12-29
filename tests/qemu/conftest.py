@@ -41,8 +41,7 @@ def device(firmware, tmp_path, request):
     request.node.device = unit      # for the report hook
     try:
         unit.start()
-        # The network task decides a moment after boot; wait so tests cannot race it.
-        unit.expect(r"Access point on", since=0)
+        # Device.start() already waits for the firmware's all-tasks-started log.
         yield unit
     finally:
         unit.stop()
