@@ -59,6 +59,8 @@ def device(firmware, tmp_path, request):
         unit.start()
         # The network task decides a moment after boot; wait so tests cannot race it.
         unit.expect(r"All tasks started", since=0)
+        # The network task logs a moment later; wait so tests cannot race it.
+        unit.expect(r"Access point on", since=0)
         yield unit
     finally:
         unit.stop()
