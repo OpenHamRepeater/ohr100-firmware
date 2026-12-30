@@ -13,6 +13,13 @@ namespace net::radio {
 enum class Event { Connected, Disconnected };
 using EventHandler = void (*)(Event);
 
+struct Status {
+    bool ap_enabled = false;
+    bool station_enabled = false;
+    bool station_connected = false;
+    int rssi = 0;
+};
+
 /* Call after esp_netif_init() and creating the default event loop. */
 esp_err_t init(EventHandler handler, const char *hostname);
 std::array<uint8_t, 6> ap_mac();
@@ -26,5 +33,6 @@ void disconnect();
 bool ap_has_clients();
 uint32_t ap_address();          /* network byte order */
 std::string station_address();  /* empty if none */
+Status status();
 
 }  // namespace net::radio

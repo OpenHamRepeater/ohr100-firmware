@@ -1,15 +1,20 @@
 idf_component_register(
     SRCS
         "ohr100.cpp"
+        "system_cli.cpp"
     PRIV_REQUIRES
+        app_update
         auth
         command_nexus
         config_store
         console
+        esp_app_format
         esp_driver_gpio
         esp_driver_uart
+        esp_partition
         esp_psram
         espcoredump
+        heap
         network
         nvs_flash
         spi_flash

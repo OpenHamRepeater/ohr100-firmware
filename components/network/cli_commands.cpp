@@ -5,6 +5,7 @@
 #include <string_view>
 #include <utility>
 
+#include "cli_output.hpp"
 #include "config_store.hpp"
 
 namespace net {
@@ -53,6 +54,38 @@ CommandResult invalid(std::string message)
     return CommandResult::failure(ErrorCode::InvalidArgument, std::move(message));
 }
 
+CommandResult status_command(nexus::InterfaceId, std::string_view args)
+{
+    bool json = false;
+    if (!nexus::cli::parse_json_option(args, json)) {
+        return invalid("Usage: wifi status [--json]");
+    }
+
+    const Status current = status();
+    const auto configured_ssid = cfg::store().get_text(kSsid);
+    const std::string connected_ssid = current.station_connected && configured_ssid
+                                           ? *configured_ssid : "";
+    const std::string mode = current.ap_enabled && current.station_enabled ? "AP + Station" :
+                             current.ap_enabled ? "AP" :
+                             current.station_enabled ? "Station" : "Off";
+    if (json) {
+        const std::string rssi = current.station_connected
+                                     ? std::to_string(current.rssi) : "null";
+        const std::string ssid = current.station_connected
+                                     ? nexus::cli::json_quote(connected_ssid) : "null";
+        return CommandResult::success(
+            "{\"mode\":" + nexus::cli::json_quote(mode) +
+            ",\"rssi\":" + rssi +
+            ",\"connected_station_ssid\":" + ssid + "}\n");
+    }
+
+    return CommandResult::success(
+        "Mode: " + mode + "\nRSSI: " +
+        (current.station_connected ? std::to_string(current.rssi) + " dBm" : "Not connected") +
+        "\nConnected Station SSID: " +
+        (current.station_connected ? connected_ssid : "Not connected") + "\n");
+}
+
 CommandResult help(nexus::InterfaceId, std::string_view args)
 {
     args = trim(args);
@@ -66,14 +99,15 @@ CommandResult help(nexus::InterfaceId, std::string_view args)
 
 CommandResult get_setting(nexus::InterfaceId, std::string_view args)
 {
+    // TODO create a special "all" setting name which gets all settings
     const std::string_view name = trim(args);
     if (name.empty() || name.find_first_of(" \t") != std::string_view::npos) {
         // TODO make this show all the available setting names
         return invalid("Usage: wifi get <setting>");
     }
-    // TODO create a special "all" setting name which gets all settings
     const WifiSetting *setting = find_setting(name);
     if (!setting) {
+        // TODO refactor this "Unknown Wi-Fi setting: " error into a function and print all the supported settings after the unknown input
         return invalid("Unknown Wi-Fi setting: " + std::string(name));
     }
     const auto value = cfg::store().get_text(setting->config_name);
@@ -138,6 +172,7 @@ bool register_cli_commands(nexus::CommandRegistry &registry)
     /* The general prefix provides help; the more specific prefixes below win
      * for get/set/reset because Nexus always picks the longest match. */
     add("wifi ", help);
+    add("wifi status", status_command);
     add("wifi get ", get_setting);
     add("wifi set ", set_setting);
     add("wifi reset ", reset_setting);

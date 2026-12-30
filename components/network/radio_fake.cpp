@@ -14,6 +14,7 @@
 
 #include <atomic>
 #include <cstdio>
+#include <mutex>
 
 #include "esp_eth.h"
 #include "esp_eth_mac_openeth.h"
@@ -38,6 +39,9 @@ TimerHandle_t g_timer;
 std::atomic<Outcome> g_outcome;
 std::atomic<bool> g_connected;
 std::string g_dropped;      /* the "test-drop" name already used up */
+std::mutex g_status_mutex;
+bool g_ap_enabled;
+bool g_station_enabled;
 
 void on_timer(TimerHandle_t)
 {
@@ -99,6 +103,11 @@ std::array<uint8_t, 6> ap_mac()
 esp_err_t set_mode(bool ap, bool station)
 {
     printf("FAKE_RADIO mode ap=%d station=%d\n", ap, station);
+    {
+        std::scoped_lock lock(g_status_mutex);
+        g_ap_enabled = ap;
+        g_station_enabled = station;
+    }
     if (!station) {
         disconnect();
     }
@@ -142,6 +151,17 @@ void disconnect()
 {
     xTimerStop(g_timer, 0);
     g_connected = false;
+}
+
+Status status()
+{
+    Status result;
+    std::scoped_lock lock(g_status_mutex);
+    result.ap_enabled = g_ap_enabled;
+    result.station_enabled = g_station_enabled;
+    result.station_connected = g_connected;
+    result.rssi = result.station_connected ? -45 : 0;
+    return result;
 }
 
 bool ap_has_clients()

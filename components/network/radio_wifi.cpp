@@ -190,4 +190,26 @@ std::string station_address()
     return esp_ip4addr_ntoa(&info.ip, text, sizeof(text));
 }
 
+Status status()
+{
+    Status result;
+    wifi_mode_t mode = WIFI_MODE_NULL;
+    if (esp_wifi_get_mode(&mode) == ESP_OK) {
+        result.ap_enabled = mode == WIFI_MODE_AP || mode == WIFI_MODE_APSTA;
+        result.station_enabled = mode == WIFI_MODE_STA || mode == WIFI_MODE_APSTA;
+    }
+
+    /* This API logs a warning when the station is not associated. An address
+     * is only present after the station has obtained an IP, so avoid calling
+     * it while disconnected (and only run this query when status is requested). */
+    if (!station_address().empty()) {
+        wifi_ap_record_t connected = {};
+        if (esp_wifi_sta_get_ap_info(&connected) == ESP_OK) {
+            result.station_connected = true;
+            result.rssi = connected.rssi;
+        }
+    }
+    return result;
+}
+
 }  // namespace net::radio

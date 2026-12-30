@@ -125,10 +125,6 @@ void network_task(void *)
         if (actions.connect && radio::connect(settings.ssid, settings.password) != ESP_OK) {
             policy.disconnected(now_ms());      /* try again shortly */
         }
-
-        std::scoped_lock lock(g_status_mutex);
-        g_status.ap_on = ap_on;
-        g_status.ip = radio::station_address();
     }
 }
 
@@ -136,8 +132,20 @@ void network_task(void *)
 
 Status status()
 {
-    std::scoped_lock lock(g_status_mutex);
-    return g_status;
+    Status result;
+    {
+        std::scoped_lock lock(g_status_mutex);
+        result = g_status;
+    }
+
+    const radio::Status current = radio::status();
+    result.ap_on = current.ap_enabled;
+    result.ip = radio::station_address();
+    result.ap_enabled = current.ap_enabled;
+    result.station_enabled = current.station_enabled;
+    result.station_connected = current.station_connected;
+    result.rssi = current.rssi;
+    return result;
 }
 
 uint32_t ap_address()

@@ -19,6 +19,7 @@
 #include "console.hpp"
 #include "web_server.hpp"
 #include "network.hpp"
+#include "system_cli.hpp"
 
 #if CONFIG_OHR_TEST_COMMANDS
 /* "999 NNN" keeps the execution lock for NNN tenths of a second. */
@@ -72,6 +73,7 @@ extern "C" void app_main(void)
 
     /* CLI MODE */
     registered &= net::register_cli_commands(registry);
+    registered &= system_cli::register_commands(registry); // TODO rename to register_cli_commands
 
     ESP_ERROR_CHECK(registered ? ESP_OK : ESP_FAIL);
     static nexus::Nexus uart(nexus::kUartInterface, registry, lock, users);

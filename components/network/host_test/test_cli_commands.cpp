@@ -52,6 +52,15 @@ Result<> Store::reset(std::string_view name)
 }
 }  // namespace cfg
 
+namespace net {
+Status test_status;
+
+Status status()
+{
+    return test_status;
+}
+}  // namespace net
+
 namespace {
 struct TestLock final : nexus::ExecutionLock {
     std::timed_mutex mutex;
@@ -99,11 +108,26 @@ int main()
     result = run("wifi help");
     if (!result.ok() || result.message.find("wifi get") == std::string::npos) return 9;
 
+    net::test_status.ap_enabled = true;
+    net::test_status.station_enabled = true;
+    net::test_status.station_connected = true;
+    net::test_status.rssi = -53;
+    if (!cfg::store().set_text(net::kSsid, "test \"station\"")) return 10;
+    result = run("wifi status");
+    if (!result.ok() || result.message.find("Mode: AP + Station") == std::string::npos ||
+        result.message.find("RSSI: -53 dBm") == std::string::npos) return 10;
+    result = run("wifi status --json");
+    if (!result.ok() || result.message !=
+        "{\"mode\":\"AP + Station\",\"rssi\":-53,"
+        "\"connected_station_ssid\":\"test \\\"station\\\"\"}\n") return 11;
+    result = run("wifi status --bad");
+    if (result.errorCode != static_cast<uint8_t>(nexus::ErrorCode::InvalidArgument)) return 12;
+
     nexus::Nexus radio(1, registry, lock, authorizer);
     result = radio.submit_cli("wifi get channel", [] {
         return nexus::CommandResult::success("unexpected fallback");
     });
-    if (result.errorCode != static_cast<uint8_t>(nexus::ErrorCode::InvalidState)) return 10;
+    if (result.errorCode != static_cast<uint8_t>(nexus::ErrorCode::InvalidState)) return 13;
 
     std::puts("Wi-Fi CLI test passed");
     return 0;
