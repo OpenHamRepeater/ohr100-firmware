@@ -3,6 +3,7 @@
 
 - add a test which validates that backspace works in command mode and in CLI mode
 - fix auth timeouts not working
+  - I logged in to admin, ran a 100 healthcheck, waited several minutes and then was able to run 100 healthcheck again (only admin has 100 permissions, so if the login timeout worked, the login session would be invalid and it should have used nobody which does not have permission).
 - add serial/uart settings for things like baudrate, flow control, etc.
 - investigate if the refresh() in auth is needed. It seems like an expensive function to need to constantly do. And since we can control all the interacting with the data, we can only reload/refresh when needed instead of in every function
 
@@ -27,9 +28,10 @@ pretty much any of the informational commands should default to outputting data 
   - Mode (AP or Station)
   - RSSI
   - Connected Station SSID
-  - Configured wifi TX power level
+  - TODO once this setting is added/implemented
+    - Configured wifi TX power level
 - wifi set ap_password
-- wifi set SSID
+- wifi set ssid
 - wifi set password
 - wifi set power
 - network status
