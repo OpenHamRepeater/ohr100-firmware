@@ -57,7 +57,11 @@ int main()
 
     CHECK(ok(uart, "103 07 7980"));                 /* name "OP" */
     CHECK(!ok(uart, "103 07"));                     /* exists */
-    CHECK(!ok(uart, "103 08 7"));                   /* odd length name */
+    CHECK(!ok(uart, "103 08 7"));
+    CHECK(!ok(uart, "103 08 793280") && !a.user_exists(8));    /* "O P" */
+    CHECK(!ok(uart, "103 08 7995") && !a.user_exists(8));      /* "O_" */
+    CHECK(ok(uart, "103 08 9798") && a.user_name(8) == "AB"); /* lowercase codes */
+    CHECK(ok(uart, "104 08"));                   /* odd length name */
     CHECK(ok(uart, "105 07 7777"));
     CHECK(!ok(uart, "105 07 12"));
     CHECK(ok(uart, "106 07 103"));

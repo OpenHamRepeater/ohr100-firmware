@@ -94,7 +94,13 @@ bool Auth::decode(const std::vector<uint8_t> &bytes, Data &data)
     for (size_t users = in.number(1); in.ok && users > 0; users--) {
         const auto id = static_cast<UserId>(in.number(1));
         User user;
-        user.name = in.text();
+        /* Earlier firmware saved any characters: keep what can be typed. */
+        for (const char c : in.text()) {
+            if (const auto one = standard_name({&c, 1});
+                one && user.name.size() < kMaxNameLength) {
+                user.name += *one;
+            }
+        }
         user.password_hash = in.text();
         for (size_t count = in.number(2); in.ok && count > 0; count--) {
             user.commands.insert(static_cast<nexus::CommandId>(in.number(2)));

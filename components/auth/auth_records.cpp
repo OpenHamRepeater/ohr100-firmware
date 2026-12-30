@@ -40,10 +40,11 @@ std::expected<std::vector<uint8_t>, std::string> Auth::import_users(
             return wrong("appears twice");
         }
         User user;
-        if (record.name.size() > kMaxNameLength) {
-            return wrong("name too long");
+        const auto name = standard_name(record.name);
+        if (!name) {
+            return wrong("needs a name of up to 32 letters and digits");
         }
-        user.name = record.name;
+        user.name = *name;
         if (!record.password.empty()) {
             if (record.password.find_first_not_of('0') == std::string::npos) {
                 return wrong("needs a password: all zeros means redacted");

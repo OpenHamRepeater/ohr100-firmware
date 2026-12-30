@@ -19,6 +19,12 @@ can target another interface, which needs `001`.
 
 Tests: `python -m pytest tests/unit/test_auth_host.py`.
 
+## Usernames
+
+Usernames hold only letters and digits, as command mode can type them, and are
+stored uppercase. Lowercase is converted; an import with any other character is
+refused. Other characters in names saved by earlier firmware are dropped.
+
 ## Export and import
 
 Users are exported as `auth.users`. Passwords show as `000000` (`""` if the user

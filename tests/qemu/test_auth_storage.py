@@ -29,8 +29,8 @@ def test_import_replaces_users_and_they_survive_a_restart(device):
     assert device.command(f"import\n{document}\nEND").endswith("OK imported")
     device.restart()
     device.admin_password = "2468"
-    assert [u["name"] for u in exported_users(device)] == ["NOBODY", "ADMIN", "op"]
-    assert exported_users(device)[2] == {**operator, "password": "000000"}
+    assert [u["name"] for u in exported_users(device)] == ["NOBODY", "ADMIN", "OP"]
+    assert exported_users(device)[2] == {**operator, "name": "OP", "password": "000000"}
     assert "1357" not in device.command("export")
 
 
@@ -61,6 +61,7 @@ def test_large_user_list_imports_both_ways(device):
 
 
 @pytest.mark.parametrize("document", [
+    users({"id": 2, "name": "a b", "password": "", "commands": []}),
     users(admin_password="000000"),
     users(admin_password=""),
     users({"id": 1, "name": "again", "password": "", "commands": []}),

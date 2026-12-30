@@ -10,6 +10,7 @@
 #include <expected>
 #include <functional>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <string_view>
@@ -84,6 +85,11 @@ using Clock = std::function<std::chrono::milliseconds()>;
 
 /* 4 to 16 digits, not all zeros. */
 bool valid_password(std::string_view digits);
+
+/* Every name is stored as command mode can type it: uppercase letters and
+ * digits. Lowercase letters are accepted and converted. Nothing if the name is
+ * too long or has any other character. Empty is allowed. */
+std::optional<std::string> standard_name(std::string_view name);
 
 class Auth final : public nexus::Authorizer {
 public:

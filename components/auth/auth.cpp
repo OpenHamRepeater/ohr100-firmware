@@ -16,6 +16,26 @@ bool valid_password(std::string_view digits)
            digits.find_first_not_of('0') != std::string_view::npos;
 }
 
+std::optional<std::string> standard_name(std::string_view name)
+{
+    if (name.size() > kMaxNameLength) {
+        return std::nullopt;
+    }
+    std::string result;
+    for (char c : name) {
+        // to uppercase
+        if (c >= 'a' && c <= 'z') {
+            c = static_cast<char>(c - 'a' + 'A');
+        }
+        // if it is not a number or uppercase letter, fail
+        if (!((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'))) {
+            return std::nullopt;
+        }
+        result += c;
+    }
+    return result;
+}
+
 Auth::Auth(PasswordHasher &hasher, Clock clock, AuthStorage &storage)
     : hasher_(hasher), clock_(std::move(clock)), storage_(storage)
 {
@@ -92,11 +112,12 @@ std::string Auth::user_name(UserId id)
 
 bool Auth::create_user(UserId id, std::string_view name)
 {
-    if (id > kMaxUserId || name.size() > kMaxNameLength || user_exists(id)) {
+    const auto standard = standard_name(name);
+    if (id > kMaxUserId || !standard || user_exists(id)) {
         return false;
     }
     Data next = data_;
-    next.users[id] = {.name = std::string(name)};
+    next.users[id] = {.name = *standard};
     return commit(std::move(next));
 }
 

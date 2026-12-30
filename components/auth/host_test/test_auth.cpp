@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstdio>
 
 #include "fake_hasher.hpp"
@@ -136,7 +137,7 @@ int main()
     const auto built = Auth::import_users({nobody, admin, op}, hasher);
     CHECK(built.has_value());
     const auto again = Auth::export_users(*built);
-    CHECK(again.size() == 3 && again[2].name == "op" && again[2].password == "000000" &&
+    CHECK(again.size() == 3 && again[2].name == "OP" && again[2].password == "000000" &&
           again[2].commands == (std::vector<int>{1, 300}));
 
     const auto refused = [&](std::vector<UserRecord> records) {
@@ -163,6 +164,29 @@ int main()
     CHECK(!b.login(3, kAdmin, "123456") && b.login(3, 7, "1357") && b.may_run(3, 300));
     CHECK(b.grant_command(7, 301));         /* our own change keeps the session */
     CHECK(b.current_user(3) == 7 && b.may_run(3, 301));
+
+    /* Names: letters and digits, stored uppercase, however they arrive. */
+    CHECK(standard_name("Op7z") == "OP7Z" && standard_name("") == "");
+    CHECK(standard_name(std::string(kMaxNameLength, 'a')).has_value());
+    CHECK(!standard_name(std::string(kMaxNameLength + 1, 'a')));
+    for (const char *bad : {"a b", "a_b", "a-b", "a;", "\xc3\xa9", "@", "[", "`", "{", "/", ":"}) {
+        CHECK(!standard_name(bad));
+        CHECK(!b.create_user(60, bad) && !b.user_exists(60));
+        CHECK(refused({nobody, admin, {.id = 2, .name = bad}}));
+    }
+    CHECK(b.create_user(60, "kc1abc") && b.user_name(60) == "KC1ABC");
+
+    /* Saved by earlier firmware: "ab_cd", which becomes "ABCD". */
+    CHECK(b.factory_reset() && b.create_user(61, "ABXCD"));
+    auto older = storage.saved;
+    const std::string_view saved_name = "ABXCD", old_name = "ab_cd";
+    const auto at = std::search(older.begin(), older.end(), saved_name.begin(), saved_name.end());
+    CHECK(at != older.end());
+    if (at != older.end()) {
+        std::copy(old_name.begin(), old_name.end(), at);
+    }
+    storage.saved = older;
+    CHECK(b.user_name(61) == "ABCD");
 
     std::printf("%d failures\n", failures);
     return failures != 0;
