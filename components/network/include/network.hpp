@@ -37,10 +37,6 @@ struct Status {
     std::string ap_ssid;    /* "OHR100-xxxxxx" */
     bool ap_on = false;
     std::string ip;         /* address on the joined network, empty if none */
-    bool ap_enabled = false;
-    bool station_enabled = false;
-    bool station_connected = false;
-    int rssi = 0;
 };
 
 /* Add the settings and start networking. Call after nvs_flash_init(). */

@@ -141,10 +141,6 @@ Status status()
     const radio::Status current = radio::status();
     result.ap_on = current.ap_enabled;
     result.ip = radio::station_address();
-    result.ap_enabled = current.ap_enabled;
-    result.station_enabled = current.station_enabled;
-    result.station_connected = current.station_connected;
-    result.rssi = current.rssi;
     return result;
 }
 

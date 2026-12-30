@@ -7,6 +7,7 @@
 
 #include "cli_output.hpp"
 #include "config_store.hpp"
+#include "radio.hpp"
 
 namespace net {
 namespace {
@@ -61,7 +62,7 @@ CommandResult status_command(nexus::InterfaceId, std::string_view args)
         return invalid("Usage: wifi status [--json]");
     }
 
-    const Status current = status();
+    const radio::Status current = radio::status();
     const auto configured_ssid = cfg::store().get_text(kSsid);
     const std::string connected_ssid = current.station_connected && configured_ssid
                                            ? *configured_ssid : "";

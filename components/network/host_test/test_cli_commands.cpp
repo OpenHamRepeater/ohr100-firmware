@@ -6,6 +6,7 @@
 #include "config_store.hpp"
 #include "network.hpp"
 #include "nexus.hpp"
+#include "radio.hpp"
 
 namespace cfg {
 namespace {
@@ -52,14 +53,14 @@ Result<> Store::reset(std::string_view name)
 }
 }  // namespace cfg
 
-namespace net {
+namespace net::radio {
 Status test_status;
 
 Status status()
 {
     return test_status;
 }
-}  // namespace net
+}  // namespace net::radio
 
 namespace {
 struct TestLock final : nexus::ExecutionLock {
@@ -108,10 +109,10 @@ int main()
     result = run("wifi help");
     if (!result.ok() || result.message.find("wifi get") == std::string::npos) return 9;
 
-    net::test_status.ap_enabled = true;
-    net::test_status.station_enabled = true;
-    net::test_status.station_connected = true;
-    net::test_status.rssi = -53;
+    net::radio::test_status.ap_enabled = true;
+    net::radio::test_status.station_enabled = true;
+    net::radio::test_status.station_connected = true;
+    net::radio::test_status.rssi = -53;
     if (!cfg::store().set_text(net::kSsid, "test \"station\"")) return 10;
     result = run("wifi status");
     if (!result.ok() || result.message.find("Mode: AP + Station") == std::string::npos ||
