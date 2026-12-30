@@ -59,3 +59,9 @@ CONFIG_HTTPD_LOG_PURGE_DATA=y
 
 # Required by `ps` to enumerate FreeRTOS tasks and their stack high-water marks.
 CONFIG_FREERTOS_USE_TRACE_FACILITY=y
+
+# SD Card pins
+CONFIG_OHR_SD_PIN_MISO=4
+CONFIG_OHR_SD_PIN_SCLK=5
+CONFIG_OHR_SD_PIN_MOSI=6
+CONFIG_OHR_SD_PIN_CS=7
