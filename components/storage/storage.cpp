@@ -1,6 +1,7 @@
 #include "storage.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cerrno>
 #include <cstring>
 #include <mutex>
@@ -12,6 +13,7 @@
 #include "driver/gpio.h"
 #include "driver/sdspi_host.h"
 #include "driver/spi_common.h"
+#include "driver/spi_master.h"
 #include "esp_log.h"
 #include "esp_vfs_fat.h"
 #include "ff.h"
@@ -24,14 +26,23 @@ namespace {
 
 constexpr char kTag[] = "storage";
 constexpr size_t kAllocationUnit = 16 * 1024;
+constexpr size_t kMaxOpenFiles = 8;
 std::mutex g_mutex;
 sdmmc_card_t *g_card = nullptr;
 bool g_mounted = false;
+bool g_bus_initialized = false;
+std::array<FILE *, kMaxOpenFiles> g_open_files{};
 
 bool configured()
 {
     return CONFIG_OHR_SD_PIN_MOSI >= 0 && CONFIG_OHR_SD_PIN_MISO >= 0 &&
            CONFIG_OHR_SD_PIN_SCLK >= 0 && CONFIG_OHR_SD_PIN_CS >= 0;
+}
+
+bool has_open_files_locked()
+{
+    return std::any_of(g_open_files.begin(), g_open_files.end(),
+                       [](FILE *file) { return file != nullptr; });
 }
 
 bool valid_relative_path(std::string_view path)
@@ -61,19 +72,14 @@ std::string full_path(std::string_view path)
     return result;
 }
 
-}  // namespace
-
-esp_err_t start()
+spi_host_device_t sd_spi_host()
 {
-    std::scoped_lock lock(g_mutex);
-    if (g_mounted) return ESP_OK;
-    if (!configured()) {
-        ESP_LOGW(kTag, "SD card pins are not configured; SD storage disabled");
-        return ESP_OK;
-    }
+    return static_cast<spi_host_device_t>(CONFIG_OHR_SD_SPI_HOST);
+}
 
-    sdmmc_host_t host = SDSPI_HOST_DEFAULT();
-    host.slot = CONFIG_OHR_SD_SPI_HOST;
+esp_err_t initialize_bus_locked()
+{
+    if (g_bus_initialized) return ESP_OK;
 
     spi_bus_config_t bus = {};
     bus.mosi_io_num = CONFIG_OHR_SD_PIN_MOSI;
@@ -82,32 +88,125 @@ esp_err_t start()
     bus.quadwp_io_num = -1;
     bus.quadhd_io_num = -1;
     bus.max_transfer_sz = CONFIG_OHR_SD_MAX_TRANSFER;
-    esp_err_t err = spi_bus_initialize(static_cast<spi_host_device_t>(host.slot),
-                                       &bus, SPI_DMA_CH_AUTO);
-    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
+
+    const esp_err_t err = spi_bus_initialize(sd_spi_host(), &bus, SPI_DMA_CH_AUTO);
+    if (err == ESP_OK) {
+        g_bus_initialized = true;
+    }
+    return err;
+}
+
+void release_bus_locked()
+{
+    if (!g_bus_initialized) return;
+    const esp_err_t err = spi_bus_free(sd_spi_host());
+    if (err == ESP_OK) {
+        g_bus_initialized = false;
+    } else {
+        ESP_LOGW(kTag, "Could not release SD SPI bus: %s", esp_err_to_name(err));
+    }
+}
+
+/* ESP-IDF 6.1.1's SDSPI deinit path reconfigures CS as an input using
+ * gpio_config() while the pin is still reserved by the SDSPI driver. That
+ * produces a false "conflict found" warning during card-init failure and
+ * unmount. Resetting CS first releases that reservation; the card is no
+ * longer being accessed when this callback is invoked. */
+esp_err_t remove_sdspi_device(int handle)
+{
+    const esp_err_t reset_err = gpio_reset_pin(static_cast<gpio_num_t>(CONFIG_OHR_SD_PIN_CS));
+    const esp_err_t remove_err = sdspi_host_remove_device(handle);
+    return remove_err != ESP_OK ? remove_err : reset_err;
+}
+
+esp_err_t mount_locked()
+{
+    if (g_mounted) return ESP_OK;
+    if (!configured()) return ESP_ERR_INVALID_STATE;
+
+    esp_err_t err = initialize_bus_locked();
+    if (err != ESP_OK) {
         ESP_LOGW(kTag, "SD SPI bus unavailable: %s", esp_err_to_name(err));
-        return ESP_OK; // The SD card is optional; leave the rest of the device running.
+        return err;
     }
 
+    sdmmc_host_t host = SDSPI_HOST_DEFAULT();
+    host.slot = CONFIG_OHR_SD_SPI_HOST;
+    host.deinit_p = remove_sdspi_device;
+
     sdspi_device_config_t slot = SDSPI_DEVICE_CONFIG_DEFAULT();
-    slot.host_id = static_cast<spi_host_device_t>(host.slot);
+    slot.host_id = sd_spi_host();
     slot.gpio_cs = static_cast<gpio_num_t>(CONFIG_OHR_SD_PIN_CS);
 
-    const esp_vfs_fat_sdmmc_mount_config_t mount = {
+    const esp_vfs_fat_sdmmc_mount_config_t mount_config = {
         .format_if_mount_failed = false,
-        .max_files = 8, // TODO change this to a CONFIG or at least a global const
+        .max_files = static_cast<int>(kMaxOpenFiles),
         .allocation_unit_size = kAllocationUnit,
         .disk_status_check_enable = false,
         .use_one_fat = false,
     };
-    err = esp_vfs_fat_sdspi_mount(kMountPoint, &host, &slot, &mount, &g_card);
+
+    err = esp_vfs_fat_sdspi_mount(kMountPoint, &host, &slot, &mount_config, &g_card);
     if (err != ESP_OK) {
-        ESP_LOGW(kTag, "SD card not mounted: %s", esp_err_to_name(err));
         g_card = nullptr;
-        return ESP_OK;
+        /* Also covers early failures that occur before the SDSPI driver's
+         * deinit callback is installed/invoked. */
+        const esp_err_t reset_err = gpio_reset_pin(static_cast<gpio_num_t>(CONFIG_OHR_SD_PIN_CS));
+        if (reset_err != ESP_OK) {
+            ESP_LOGW(kTag, "Could not reset SD CS GPIO: %s", esp_err_to_name(reset_err));
+        }
+        release_bus_locked();
+        return err;
     }
+
     g_mounted = true;
     ESP_LOGI(kTag, "SD card mounted at %s", kMountPoint);
+    return ESP_OK;
+}
+
+}  // namespace
+
+esp_err_t start()
+{
+    if (!configured()) {
+        ESP_LOGW(kTag, "SD card pins are not configured; SD storage disabled");
+        return ESP_OK;
+    }
+
+    const esp_err_t err = mount();
+    if (err != ESP_OK) {
+        /* SD storage is optional. Keep boot successful so a card can be
+         * inserted later and mounted from the CLI. */
+        ESP_LOGW(kTag, "SD card not mounted at startup: %s", esp_err_to_name(err));
+    }
+    return ESP_OK;
+}
+
+esp_err_t mount()
+{
+    std::scoped_lock lock(g_mutex);
+    return mount_locked();
+}
+
+esp_err_t unmount()
+{
+    std::scoped_lock lock(g_mutex);
+    if (!g_mounted || !g_card) return ESP_ERR_INVALID_STATE;
+    if (has_open_files_locked()) return ESP_ERR_INVALID_STATE;
+
+    const esp_err_t err = esp_vfs_fat_sdcard_unmount(kMountPoint, g_card);
+    if (err != ESP_OK) {
+        ESP_LOGW(kTag, "SD card unmount failed: %s", esp_err_to_name(err));
+        return err;
+    }
+
+    g_card = nullptr;
+    g_mounted = false;
+    /* The deinit callback above already releases CS. Reset it once more in
+     * case an earlier driver failure left the GPIO configured. */
+    gpio_reset_pin(static_cast<gpio_num_t>(CONFIG_OHR_SD_PIN_CS));
+    release_bus_locked();
+    ESP_LOGI(kTag, "SD card unmounted");
     return ESP_OK;
 }
 
@@ -135,7 +234,9 @@ Space sd_space()
 esp_err_t list(std::string_view path, std::vector<Entry> &entries)
 {
     if (!valid_relative_path(path)) return ESP_ERR_INVALID_ARG;
-    if (!available()) return ESP_ERR_INVALID_STATE;
+    std::scoped_lock lock(g_mutex);
+    if (!g_mounted) return ESP_ERR_INVALID_STATE;
+
     const std::string directory = full_path(path);
     DIR *dir = opendir(directory.c_str());
     if (!dir) return errno == ENOENT ? ESP_ERR_NOT_FOUND : ESP_FAIL;
@@ -162,12 +263,11 @@ esp_err_t list(std::string_view path, std::vector<Entry> &entries)
 
 FILE *open_file(std::string_view path, const char *mode)
 {
-    if (!mode || !valid_relative_path(path) || path.empty() || !available()) {
+    if (!mode || !valid_relative_path(path) || path.empty()) {
         errno = EINVAL;
         return nullptr;
     }
-    /* Do not allow update modes with implicit truncation surprises; stdio
-     * modes remain available for stream use, including r+b and w+b. */
+
     for (const char *p = mode; *p; ++p) {
         if (*p != 'r' && *p != 'w' && *p != 'a' && *p != 'b' &&
             *p != '+' && *p != 'x') {
@@ -175,8 +275,34 @@ FILE *open_file(std::string_view path, const char *mode)
             return nullptr;
         }
     }
+
+    std::scoped_lock lock(g_mutex);
+    if (!g_mounted) {
+        errno = ENODEV;
+        return nullptr;
+    }
+    auto free_slot = std::find(g_open_files.begin(), g_open_files.end(), nullptr);
+    if (free_slot == g_open_files.end()) {
+        errno = EMFILE;
+        return nullptr;
+    }
+
     const std::string filename = full_path(path);
-    return std::fopen(filename.c_str(), mode);
+    FILE *file = std::fopen(filename.c_str(), mode);
+    if (file) *free_slot = file;
+    return file;
+}
+
+esp_err_t close_file(FILE *file)
+{
+    if (!file) return ESP_ERR_INVALID_ARG;
+    std::scoped_lock lock(g_mutex);
+    const auto slot = std::find(g_open_files.begin(), g_open_files.end(), file);
+    if (slot == g_open_files.end()) return ESP_ERR_INVALID_ARG;
+
+    const int err = std::fclose(file);
+    *slot = nullptr;
+    return err == 0 ? ESP_OK : ESP_FAIL;
 }
 
 // TODO allow passing in a max size. Will throw an error if file is larger than the max; 0 is unlimited
@@ -189,11 +315,10 @@ esp_err_t read_file(std::string_view path, std::vector<uint8_t> &data)
     while (true) {
         const size_t count = std::fread(buffer, 1, sizeof(buffer), file);
         data.insert(data.end(), buffer, buffer + count);
-        // reached the end or error
         if (count < sizeof(buffer)) {
             const bool failed = std::ferror(file);
-            std::fclose(file);
-            return failed ? ESP_FAIL : ESP_OK;
+            const esp_err_t close_err = close_file(file);
+            return failed || close_err != ESP_OK ? ESP_FAIL : ESP_OK;
         }
     }
 }
@@ -205,8 +330,8 @@ esp_err_t write_file(std::string_view path, const void *data, size_t size)
     if (!file) return ESP_FAIL;
     const size_t written = std::fwrite(data, 1, size, file);
     const int flush_error = std::fflush(file);
-    const int close_error = std::fclose(file);
-    return written == size && flush_error == 0 && close_error == 0 ? ESP_OK : ESP_FAIL;
+    const esp_err_t close_error = close_file(file);
+    return written == size && flush_error == 0 && close_error == ESP_OK ? ESP_OK : ESP_FAIL;
 }
 
 esp_err_t append_file(std::string_view path, const void *data, size_t size)
@@ -216,8 +341,8 @@ esp_err_t append_file(std::string_view path, const void *data, size_t size)
     if (!file) return ESP_FAIL;
     const size_t written = std::fwrite(data, 1, size, file);
     const int flush_error = std::fflush(file);
-    const int close_error = std::fclose(file);
-    return written == size && flush_error == 0 && close_error == 0 ? ESP_OK : ESP_FAIL;
+    const esp_err_t close_error = close_file(file);
+    return written == size && flush_error == 0 && close_error == ESP_OK ? ESP_OK : ESP_FAIL;
 }
 
 }  // namespace storage

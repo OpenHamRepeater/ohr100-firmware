@@ -16,6 +16,32 @@ CommandResult invalid(std::string message)
     return CommandResult::failure(ErrorCode::InvalidArgument, std::move(message));
 }
 
+CommandResult mount_command(nexus::InterfaceId, std::string_view args)
+{
+    if (!nexus::cli::trim(args).empty()) return invalid("Usage: mount");
+    const esp_err_t err = mount();
+    if (err != ESP_OK) {
+        return CommandResult::failure(ErrorCode::InvalidArgument,
+            "Unable to mount SD card: " + std::string(esp_err_to_name(err)));
+    }
+    return CommandResult::success("SD card mounted at /sdcard\n");
+}
+
+CommandResult umount_command(nexus::InterfaceId, std::string_view args)
+{
+    if (!nexus::cli::trim(args).empty()) return invalid("Usage: umount");
+    const esp_err_t err = unmount();
+    if (err == ESP_ERR_INVALID_STATE) {
+        return CommandResult::failure(ErrorCode::InvalidArgument,
+            "Cannot unmount: SD card is not mounted or file streams are still open");
+    }
+    if (err != ESP_OK) {
+        return CommandResult::failure(ErrorCode::InvalidArgument,
+            "Unable to unmount SD card: " + std::string(esp_err_to_name(err)));
+    }
+    return CommandResult::success("SD card unmounted\n");
+}
+
 CommandResult lsblk_command(nexus::InterfaceId, std::string_view args)
 {
     bool json = false;
@@ -27,7 +53,7 @@ CommandResult lsblk_command(nexus::InterfaceId, std::string_view args)
     const uint64_t nvs_total = nvs_err == ESP_OK
         ? static_cast<uint64_t>(nvs.total_entries) : 0;
     if (json) {
-        std::string out = "{\"sd\":{\"present\":";
+        std::string out = "{\"sd\":{\"mounted\":";
         out += sd.mounted ? "true" : "false";
         out += ",\"total_bytes\":" + std::to_string(sd.total_bytes) +
                ",\"free_bytes\":" + std::to_string(sd.free_bytes) +
@@ -44,7 +70,7 @@ CommandResult lsblk_command(nexus::InterfaceId, std::string_view args)
         ? sd.total_bytes - sd.free_bytes : 0) + " bytes | " +
         std::to_string(sd.free_bytes) + " bytes | " +
         std::to_string(sd.total_bytes) + " bytes";
-    if (!sd.mounted) out += " (not present / not configured)";
+    if (!sd.mounted) out += " (not mounted / not configured)";
     out += "\n";
     out += "NVS | " + std::to_string(nvs.used_entries) + " entries | " +
         std::to_string(nvs.free_entries) + " entries | " +
@@ -97,6 +123,10 @@ CommandResult ls_command(nexus::InterfaceId, std::string_view args)
 bool register_cli_commands(nexus::CommandRegistry &registry)
 {
     bool ok = true;
+    ok &= registry.add_cli("mount", mount_command, {"mount"}) ==
+          nexus::CliRegisterError::None;
+    ok &= registry.add_cli("umount", umount_command, {"umount"}) ==
+          nexus::CliRegisterError::None;
     ok &= registry.add_cli("lsblk", lsblk_command, {"lsblk [--json]"}) ==
           nexus::CliRegisterError::None;
     ok &= registry.add_cli("ls", ls_command, {"ls [path] [--json]"}) ==

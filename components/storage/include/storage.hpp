@@ -33,22 +33,29 @@ struct Entry {
     bool directory = false;
 };
 
-/* Mounts the optional SD card. An absent/unconfigured card is not fatal to
- * firmware startup; start() returns ESP_OK and available() remains false. */
+/* Attempts to mount the optional SD card. A missing/unconfigured card is not
+ * fatal to firmware startup; start() always returns ESP_OK. */
 esp_err_t start();
+
+/* Explicit lifecycle operations. mount() can be called after inserting a card
+ * that was absent during boot. unmount() refuses while streams remain open. */
+esp_err_t mount();
+esp_err_t unmount();
 bool available();
 Space sd_space();
 esp_err_t list(std::string_view path, std::vector<Entry> &entries);
 
 /* path is relative to the SD root; absolute paths and traversal are rejected.
- * Modes are "rb", "wb", and "ab" (plus their standard stdio variants).
- * A returned stream owns its file descriptor and should be closed by caller. */
+ * Modes are "rb", "wb", and "ab" (plus standard stdio variants). Every stream
+ * returned here MUST be closed with close_file(), not fclose(), so unmount can
+ * reliably detect outstanding users of the filesystem. */
 FILE *open_file(std::string_view path, const char *mode);
+esp_err_t close_file(FILE *file);
 esp_err_t read_file(std::string_view path, std::vector<uint8_t> &data);
 esp_err_t write_file(std::string_view path, const void *data, size_t size);
 esp_err_t append_file(std::string_view path, const void *data, size_t size);
 
-/* Register the lsblk and ls CLI commands. */
+/* Register storage CLI commands. */
 bool register_cli_commands(nexus::CommandRegistry &registry);
 
 }  // namespace storage
