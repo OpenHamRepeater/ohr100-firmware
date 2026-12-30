@@ -29,18 +29,6 @@ constexpr WifiSetting kWifiSettings[] = {
     {"ap_mode", kApMode},
 };
 
-// TODO move this to a common/shared/util location
-std::string_view trim(std::string_view text)
-{
-    while (!text.empty() && (text.front() == ' ' || text.front() == '\t')) {
-        text.remove_prefix(1);
-    }
-    while (!text.empty() && (text.back() == ' ' || text.back() == '\t')) {
-        text.remove_suffix(1);
-    }
-    return text;
-}
-
 const WifiSetting *find_setting(std::string_view name)
 {
     for (const WifiSetting &setting : kWifiSettings) {
@@ -54,6 +42,29 @@ const WifiSetting *find_setting(std::string_view name)
 CommandResult invalid(std::string message)
 {
     return CommandResult::failure(ErrorCode::InvalidArgument, std::move(message));
+}
+
+CommandResult unknown_setting_error(std::string_view name)
+{
+    std::string msg = "Unknown Wi-Fi setting: " + std::string(name) + ". Available settings:";
+    for (const WifiSetting &setting : kWifiSettings) {
+        msg += " " + std::string(setting.name);
+    }
+    return invalid(std::move(msg));
+}
+
+CommandResult show_all_settings()
+{
+    std::string result;
+    for (const WifiSetting &setting : kWifiSettings) {
+        const auto value = cfg::store().get_text(setting.config_name);
+        if (value) {
+            result += std::string(setting.name) + "=" + *value + "\n";
+        } else {
+            result += std::string(setting.name) + "=<unset>\n";
+        }
+    }
+    return CommandResult::success(result);
 }
 
 CommandResult status_command(nexus::InterfaceId, std::string_view args)
@@ -90,16 +101,21 @@ CommandResult status_command(nexus::InterfaceId, std::string_view args)
 
 CommandResult get_setting(nexus::InterfaceId, std::string_view args)
 {
-    // TODO create a special "all" setting name which gets all settings
-    const std::string_view name = trim(args);
+    const std::string_view name = nexus::cli::trim(args);
     if (name.empty() || name.find_first_of(" \t") != std::string_view::npos) {
-        // TODO make this show all the available setting names
-        return invalid("Usage: wifi get <setting>");
+        std::string msg = "Usage: wifi get <setting>\nAvailable settings:";
+        for (const WifiSetting &setting : kWifiSettings) {
+            msg += " " + std::string(setting.name);
+        }
+        msg += " all";
+        return invalid(std::move(msg));
+    }
+    if (name == "all") {
+        return show_all_settings();
     }
     const WifiSetting *setting = find_setting(name);
     if (!setting) {
-        // TODO refactor this "Unknown Wi-Fi setting: " error into a function and print all the supported settings after the unknown input
-        return invalid("Unknown Wi-Fi setting: " + std::string(name));
+        return unknown_setting_error(name);
     }
     const auto value = cfg::store().get_text(setting->config_name);
     if (!value) {
@@ -124,7 +140,7 @@ CommandResult set_setting(nexus::InterfaceId, std::string_view args)
     }
     const WifiSetting *setting = find_setting(name);
     if (!setting) {
-        return invalid("Unknown Wi-Fi setting: " + std::string(name));
+        return unknown_setting_error(name);
     }
     const auto result = cfg::store().set_text(setting->config_name, value);
     if (!result) {
@@ -135,13 +151,13 @@ CommandResult set_setting(nexus::InterfaceId, std::string_view args)
 
 CommandResult reset_setting(nexus::InterfaceId, std::string_view args)
 {
-    const std::string_view name = trim(args);
+    const std::string_view name = nexus::cli::trim(args);
     if (name.empty() || name.find_first_of(" \t") != std::string_view::npos) {
         return invalid("Usage: wifi reset <setting>");
     }
     const WifiSetting *setting = find_setting(name);
     if (!setting) {
-        return invalid("Unknown Wi-Fi setting: " + std::string(name));
+        return unknown_setting_error(name);
     }
     const auto result = cfg::store().reset(setting->config_name);
     if (!result) {
@@ -164,14 +180,14 @@ bool register_cli_commands(nexus::CommandRegistry &registry)
     /* The general prefix provides help; the more specific prefixes below win
      * for get/set/reset because Nexus always picks the longest match. */
     add("wifi ", [&registry](nexus::InterfaceId, std::string_view args) {
-        args = trim(args);
+        args = nexus::cli::trim(args);
         if (!args.empty() && args != "help") {
             return invalid("Unknown Wi-Fi command; type wifi help");
         }
         return CommandResult::success(registry.cli_help("wifi"));
     }, {"wifi help"});
     add("wifi status", status_command, {"wifi status [--json]"});
-    add("wifi get ", get_setting, {"wifi get <setting>"});
+    add("wifi get ", get_setting, {"wifi get <setting|all>"});
     add("wifi set ", set_setting, {"wifi set <setting> <value>"});
     add("wifi reset ", reset_setting, {"wifi reset <setting>"});
     /* The settings get, set and reset accept. */
@@ -179,6 +195,7 @@ bool register_cli_commands(nexus::CommandRegistry &registry)
     for (const WifiSetting &setting : kWifiSettings) {
         settings += " " + std::string(setting.name);
     }
+    settings += " all";
     registry.add_cli_usage({std::move(settings)});
     return ok;
 }
