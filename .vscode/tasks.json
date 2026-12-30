@@ -59,6 +59,15 @@
         "showReuseMessage": false,
         "clear": false
       }
+    },
+    {
+      "label": "ESP-IDF: coredump-info",
+      "type": "shell",
+      "command": "idf.py coredump-info",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
     }
   ]
 }
