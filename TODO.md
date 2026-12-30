@@ -13,6 +13,15 @@ pretty much any of the informational commands should default to outputting data 
 
 The error message for an unknown command should include information pointing the user to use the "help" command
 
+### Logging/debugging
+
+- debug save-coredump <filepath>
+  - save a copy of the coredump partition to storage (SD card) as a binary blob at the provided file path
+- debug log-to-disk [filepath]
+  - begin appending logs to the filepath. Does not survive a reboot. An empty file path turns of logging to disk
+- debug log-to-udp [ip_or_hostname] [port]
+  - begin sending log lines as UDP packets to the specified IP/hostname and port. Omitting the IP and/or port disables logging to UDP
+
 ### storage
 
 these should be a part of the storage component, but ideally they would not need a "storage" prefix
