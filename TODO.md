@@ -11,16 +11,13 @@
 
 pretty much any of the informational commands should default to outputting data as a table or a newline separated list of Key: Value pairs. It should also have a way to output the same data as JSON by adding `--json` at the end of the command.
 
+The error message for an unknown command should include information pointing the user to use the "help" command
+
 ### core
 
-- ps
-  - displays status information about the running tasks, how much ram and PSRAM are being used
 - lsblk
   - shows connected SD card (if present) and free/used/total space on it
   - shows NVS used/free space
-- ota status
-  - shows which OTA slot is currently being used
-  - shows version of both OTA slots
 
 ### Network related
 

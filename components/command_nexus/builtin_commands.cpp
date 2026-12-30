@@ -1,5 +1,7 @@
 #include "builtin_commands.hpp"
 
+#include "cli_output.hpp"
+
 namespace nexus {
 namespace {
 
@@ -30,6 +32,24 @@ bool register_builtin_commands(CommandRegistry &registry, EnterCli enter_cli)
                             }
                             return CommandResult::success("CLI mode, type exit to leave");
                         }}) == RegisterError::None;
+
+    /* The registry outlives its handlers, so the reference stays valid. */
+    ok &= registry.add_cli(
+              "help",
+              [&registry](InterfaceId, std::string_view args) {
+                  /* The prefix also matches words such as "helpasdf". */
+                  if (!args.empty() && args.front() != ' ' && args.front() != '\t') {
+                      return CommandResult::failure(ErrorCode::UnknownCommand,
+                                                    "Unknown CLI command");
+                  }
+                  std::string help = registry.cli_help(cli::trim(args));
+                  if (help.empty()) {
+                      return CommandResult::failure(ErrorCode::InvalidArgument,
+                                                    "No help for that, type help");
+                  }
+                  return CommandResult::success(std::move(help));
+              },
+              {"help [command]"}) == CliRegisterError::None;
     return ok;
 }
 

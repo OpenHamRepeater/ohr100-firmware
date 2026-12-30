@@ -11,6 +11,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "command_parser.hpp"
 
@@ -38,6 +39,7 @@ using CliCommandHandler =
 
 struct CliCommand {
     CliCommandHandler handler;
+    std::vector<std::string> usage;  /* one line per form, starting with the command */
 };
 
 struct CliCommandMatch {
@@ -58,8 +60,17 @@ public:
 
     /* Registers a CLI prefix. Prefixes may overlap: find_cli selects the
      * longest match, so a specific command takes precedence over a general
-     * one. Empty prefixes and line terminators are invalid. */
-    CliRegisterError add_cli(std::string prefix, CliCommandHandler handler);
+     * one. Empty prefixes and line terminators are invalid. usage is what
+     * help shows for this handler. */
+    CliRegisterError add_cli(std::string prefix, CliCommandHandler handler,
+                             std::vector<std::string> usage = {});
+
+    /* Usage lines for CLI commands handled without a registered prefix. */
+    void add_cli_usage(std::vector<std::string> usage);
+
+    /* All usage lines, or only those whose first word is topic, sorted, one
+     * per line. Empty if none match. */
+    std::string cli_help(std::string_view topic = {}) const;
 
     /* The returned handler remains valid while the registry is unchanged.
      * arguments is a view into input, with the matched prefix removed. */
@@ -68,6 +79,7 @@ public:
 private:
     std::map<CommandId, Command> commands_;
     std::map<std::string, CliCommand, std::less<>> cli_commands_;
+    std::vector<std::string> other_usage_;
 };
 
 }  // namespace nexus

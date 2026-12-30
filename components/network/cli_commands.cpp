@@ -4,6 +4,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "cli_output.hpp"
 #include "config_store.hpp"
@@ -87,17 +88,6 @@ CommandResult status_command(nexus::InterfaceId, std::string_view args)
         (current.station_connected ? connected_ssid : "Not connected") + "\n");
 }
 
-CommandResult help(nexus::InterfaceId, std::string_view args)
-{
-    args = trim(args);
-    if (!args.empty() && args != "help") {
-        return invalid("Unknown Wi-Fi command; type wifi help");
-    }
-    return CommandResult::success(
-        "Commands: wifi get <setting> | wifi set <setting> <value> | "
-        "wifi reset <setting>\n");
-}
-
 CommandResult get_setting(nexus::InterfaceId, std::string_view args)
 {
     // TODO create a special "all" setting name which gets all settings
@@ -165,18 +155,31 @@ CommandResult reset_setting(nexus::InterfaceId, std::string_view args)
 bool register_cli_commands(nexus::CommandRegistry &registry)
 {
     bool ok = true;
-    const auto add = [&](std::string prefix, nexus::CliCommandHandler handler) {
-        ok &= registry.add_cli(std::move(prefix), std::move(handler)) ==
+    const auto add = [&](std::string prefix, nexus::CliCommandHandler handler,
+                         std::vector<std::string> usage = {}) {
+        ok &= registry.add_cli(std::move(prefix), std::move(handler), std::move(usage)) ==
               nexus::CliRegisterError::None;
     };
 
     /* The general prefix provides help; the more specific prefixes below win
      * for get/set/reset because Nexus always picks the longest match. */
-    add("wifi ", help);
-    add("wifi status", status_command);
-    add("wifi get ", get_setting);
-    add("wifi set ", set_setting);
-    add("wifi reset ", reset_setting);
+    add("wifi ", [&registry](nexus::InterfaceId, std::string_view args) {
+        args = trim(args);
+        if (!args.empty() && args != "help") {
+            return invalid("Unknown Wi-Fi command; type wifi help");
+        }
+        return CommandResult::success(registry.cli_help("wifi"));
+    }, {"wifi help"});
+    add("wifi status", status_command, {"wifi status [--json]"});
+    add("wifi get ", get_setting, {"wifi get <setting>"});
+    add("wifi set ", set_setting, {"wifi set <setting> <value>"});
+    add("wifi reset ", reset_setting, {"wifi reset <setting>"});
+    /* The settings get, set and reset accept. */
+    std::string settings = "wifi settings:";
+    for (const WifiSetting &setting : kWifiSettings) {
+        settings += " " + std::string(setting.name);
+    }
+    registry.add_cli_usage({std::move(settings)});
     return ok;
 }
 

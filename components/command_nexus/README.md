@@ -47,10 +47,14 @@ the current serial configuration workflow intact. CLI mode retains the
 existing no-permission-check behavior; command `111` itself is authorized in
 command mode.
 
+Each prefix registers its usage lines with its handler, and `help` lists them
+all. `help wifi` lists those starting with `wifi`. Commands handled by the
+config CLI fallback add their lines with `add_cli_usage`.
+
 ## Built-in commands
 
 `100` is the healthcheck. `111` puts the serial console in CLI mode, which is
-the config CLI and registered component commands; `exit` returns to command mode.
+the config CLI and registered component commands; `exit` returns to command mode. In CLI mode, `help [command]` lists commands.
 
 ## Tests
 

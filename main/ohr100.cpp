@@ -72,6 +72,7 @@ extern "C" void app_main(void)
 #endif
 
     /* CLI MODE */
+    console::add_cli_usage(registry);
     registered &= net::register_cli_commands(registry);
     registered &= system_cli::register_commands(registry); // TODO rename to register_cli_commands
 

@@ -12,6 +12,9 @@ namespace console {
  * that interface is running a command. */
 bool enter_cli(nexus::InterfaceId id);
 
+/* Add help lines for CLI mode's config commands and exit. */
+void add_cli_usage(nexus::CommandRegistry &registry);
+
 /* The console UART, interface 4. nexus must live for the life of the program. */
 esp_err_t start_uart(nexus::Nexus &nexus);
 

@@ -3,6 +3,7 @@
 #include <optional>
 
 #include "config_store.hpp"
+#include "console.hpp"
 #include "esp_err.h"
 
 namespace console {
@@ -56,6 +57,13 @@ std::string value_command(std::string_view command, std::optional<std::string_vi
 }
 
 }  // namespace
+
+/* Kept here with run(), which handles these without registered prefixes. */
+void add_cli_usage(nexus::CommandRegistry &registry)
+{
+    registry.add_cli_usage({"exit", "export [module]", "get <name>", "import",
+                            "reset <name>", "set <name> <value>"});
+}
 
 std::string ConfigCli::run(std::string_view line)
 {

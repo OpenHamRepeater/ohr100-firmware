@@ -47,6 +47,18 @@ int main()
     CHECK(!uart.submit("1111").ok() && entered == 0);
     CHECK(uart.submit("1 1 1\r\n").ok() && entered == kUartInterface);
 
+    const auto cli = [&](std::string_view line) {
+        return uart.submit_cli(line, [] { return CommandResult::success("fallback"); });
+    };
+    registry.add_cli("wifi get ", [](InterfaceId, std::string_view) {
+        return CommandResult::success();
+    }, {"wifi get <setting>"});
+    registry.add_cli_usage({"exit", "wifix"});
+    CHECK(cli("help").message == "exit\nhelp [command]\nwifi get <setting>\nwifix\n");
+    CHECK(cli("help wifi").message == "wifi get <setting>\n");
+    CHECK(!cli("help nope").ok());
+    CHECK(!cli("helpme").ok());
+
     std::printf("%d failures\n", failures);
     return failures != 0;
 }
