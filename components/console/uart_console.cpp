@@ -19,7 +19,7 @@ bool g_cli[nexus::kLastTelnetInterface + 1];
 void uart_task(void *argument)
 {
     auto &nexus = *static_cast<nexus::Nexus *>(argument);
-    static ConfigCli backend;
+    static ConfigImport backend;
     static Session session(nexus, cli_flag(nexus.id()), backend, [](std::string_view text) {
         fwrite(text.data(), 1, text.size(), stdout);
         fflush(stdout);

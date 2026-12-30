@@ -17,12 +17,11 @@ namespace console {
 inline constexpr size_t kMaxLine = 12288;
 inline constexpr size_t kMaxJson = 24576;
 
-/* CLI mode's commands. Both run with the execution lock held, so they return
- * their output instead of writing it. */
-class CliBackend {
+/* Takes the JSON of "config import". Runs with the execution lock held, so it
+ * returns its output instead of writing it. */
+class ImportBackend {
 public:
-    virtual ~CliBackend() = default;
-    virtual std::string run(std::string_view line) = 0;
+    virtual ~ImportBackend() = default;
     virtual std::string import_json(const std::string &json) = 0;
 };
 
@@ -33,7 +32,7 @@ class Session {
 public:
     /* cli is this interface's mode flag, also set by the command that enters
      * CLI mode. echo repeats what is typed, for terminals that do not. */
-    Session(nexus::Nexus &nexus, bool &cli, CliBackend &backend, Writer write, bool echo);
+    Session(nexus::Nexus &nexus, bool &cli, ImportBackend &backend, Writer write, bool echo);
 
     void feed(std::string_view bytes);
 
@@ -45,7 +44,7 @@ private:
 
     nexus::Nexus &nexus_;
     bool &cli_;
-    CliBackend &backend_;
+    ImportBackend &backend_;
     Writer write_;
     const bool echo_;
 

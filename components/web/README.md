@@ -24,7 +24,7 @@ python -m pip install -r components/web/requirements.txt
 | `GET /api/v1/config/<module>` | one module's settings |
 | `PATCH /api/v1/config` | change settings; replies 204 |
 
-Settings use the same document as the serial `export` and `import` commands.
+Settings use the same document as the `config export` and `config import` commands.
 A `PATCH` holds only what changes, `null` resets to the default, and nothing is
 saved if any part is invalid. It needs `Content-Type: application/json`.
 

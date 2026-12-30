@@ -215,10 +215,10 @@ class Device:
         """Run a CLI mode command and return what it printed, without log lines."""
         self._enter_cli()
         self._syncs += 1
-        marker = f"#sync{self._syncs}"      # unknown, so it prints the help
+        marker = f"#sync{self._syncs}"      # unknown, so it prints an error
         since = self.mark()
         self._send(f"{line}\n{marker}\n")
-        self.expect(re.escape(marker) + r"\nCommands:[^\n]*\n[^\n]*\n", 10, since)
+        self.expect(re.escape(marker) + r"\nERR 2 Unknown command[^\n]*\n", 10, since)
         output = self.log[since:]
         output = output[:output.index(marker)]
         output = LOG_LINE.sub("", output)

@@ -25,14 +25,8 @@ struct AllowAll final : Authorizer {
 
 static TestLock lock;
 
-struct Backend final : CliBackend {
+struct Backend final : ImportBackend {
     std::string last;
-    std::string run(std::string_view line) override
-    {
-        CHECK(lock.held);
-        last = line;
-        return "ran\n";
-    }
     std::string import_json(const std::string &json) override
     {
         CHECK(lock.held);
@@ -109,28 +103,27 @@ static void test_session()
     CHECK(t.type("wifi set channel 11\n") == "specific:channel 11\n");
     CHECK(t.type("wifi help\n") == "general:help\n");
     CHECK(t.type("wifi fail\n") == "ERR 4 bad Wi-Fi command\n");
-    CHECK(t.type("get a\b b\n") == "ran\n" && t.backend.last == "get  b");
+    CHECK(t.type("nope\n") == "ERR 2 Unknown command, type help\n");
+    CHECK(t.type("wifi set a\b b\n") == "specific: b\n");
     lock.busy = true;
-    t.backend.last.clear();
-    CHECK(t.type("set x 1\n").starts_with("ERR 1 ") && t.backend.last.empty());
+    CHECK(t.type("wifi set x\n").starts_with("ERR 1 "));
     lock.busy = false;
 
-    CHECK(t.type("set x a b  ; why\n") == "ran\n" && t.backend.last == "set x a b");
-    t.backend.last.clear();
-    CHECK(t.type("  ; nothing\n") == "" && t.backend.last.empty());
-    CHECK(t.type("import ; next comes JSON\n").starts_with("Paste"));
+    CHECK(t.type("wifi set a b  ; why\n") == "specific:a b\n");
+    CHECK(t.type("  ; nothing\n") == "");
+    CHECK(t.type("config import ; next comes JSON\n").starts_with("Paste"));
     CHECK(t.type("{\"name\": \"a;b\"}\n") == "");
     CHECK(t.type("END ; done\n") == "imported\n" && t.backend.last == "{\"name\": \"a;b\"}\n");
     CHECK(t.type("exit ; bye\n") == "OK command mode\n" && !t.cli);
     t.cli = true;
 
     /* Import: nothing is locked or run until END. */
-    CHECK(t.type("import\n").starts_with("Paste"));
+    CHECK(t.type("config import\n").starts_with("Paste"));
     CHECK(t.type("{\nexit\n}\n") == "" && !lock.held && t.cli);
     CHECK(t.type("END\n") == "imported\n" && t.backend.last == "{\nexit\n}\n");
-    t.type("import\n{\n");
+    t.type("config import\n{\n");
     CHECK(t.type("CANCEL\n") == "Cancelled\n");
-    t.type("import\n");
+    t.type("config import\n");
     const std::string long_line = std::string(kMaxLine, 'x') + "\n";
     t.type(long_line + long_line + long_line);
     CHECK(t.type("END\n") == "ERR input too long\n");
@@ -146,7 +139,7 @@ static void test_session()
     a.type("1");
     a.cli = false;
     b.cli = true;
-    CHECK(b.type("get\n") == "ran\n" && a.type("00\n") == "OK hi\n");
+    CHECK(b.type("wifi x\n") == "general:x\n" && a.type("00\n") == "OK hi\n");
 }
 
 static void test_telnet_filter()

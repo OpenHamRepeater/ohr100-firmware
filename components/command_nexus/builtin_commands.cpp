@@ -40,7 +40,7 @@ bool register_builtin_commands(CommandRegistry &registry, EnterCli enter_cli)
                   /* The prefix also matches words such as "helpasdf". */
                   if (!args.empty() && args.front() != ' ' && args.front() != '\t') {
                       return CommandResult::failure(ErrorCode::UnknownCommand,
-                                                    "Unknown CLI command");
+                                                    "Unknown command, type help");
                   }
                   std::string help = registry.cli_help(cli::trim(args));
                   if (help.empty()) {

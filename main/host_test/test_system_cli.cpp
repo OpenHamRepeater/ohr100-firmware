@@ -122,9 +122,7 @@ int main()
     DenyAll authorizer;
     nexus::Nexus cli(4, registry, lock, authorizer);
     const auto run = [&](std::string_view command) {
-        return cli.submit_cli(command, [] {
-            return nexus::CommandResult::failure(nexus::ErrorCode::UnknownCommand, "fallback");
-        });
+        return cli.submit_cli(command);
     };
 
     auto result = run("ps");

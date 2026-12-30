@@ -27,7 +27,7 @@ refused. Other characters in names saved by earlier firmware are dropped.
 
 ## Export and import
 
-Users are exported as `auth.users`. Passwords show as `000000` (`""` if the user
+`config export` lists users as `auth.users`. Passwords show as `000000` (`""` if the user
 has none). To import, replace every `000000` with a real password, or remove the
 `users` key to leave the users alone. An import replaces all users, ends all
 sessions, and needs `nobody` and an `admin` with a password.

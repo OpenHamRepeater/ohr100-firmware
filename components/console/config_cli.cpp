@@ -2,6 +2,7 @@
 
 #include <optional>
 
+#include "cli_output.hpp"
 #include "config_store.hpp"
 #include "console.hpp"
 #include "esp_err.h"
@@ -9,82 +10,134 @@
 namespace console {
 namespace {
 
+using nexus::CommandResult;
+using nexus::ErrorCode;
+
 // TODO add command to list out all IDs and their module.name description
 
-/* Split off the first word. rest is left empty (no value) if there was no
- * space, which differs from a space followed by nothing. */
-std::string_view next_word(std::optional<std::string_view> &rest)
+CommandResult invalid(std::string message)
 {
-    const std::string_view text = rest.value_or("");
-    const size_t space = text.find(' ');
-    if (space == std::string_view::npos) {
-        rest.reset();
-    } else {
-        rest = text.substr(space + 1);
-    }
-    return text.substr(0, space);
+    return CommandResult::failure(ErrorCode::InvalidArgument, std::move(message));
 }
 
-std::string error(const char *why)
+CommandResult unknown()
 {
-    return std::string("ERR ") + why + "\n";
+    return CommandResult::failure(ErrorCode::UnknownCommand,
+                                  "Unknown config command; type config help");
 }
 
-/* get, set and reset. */
-std::string value_command(std::string_view command, std::optional<std::string_view> rest)
+/* A prefix such as "config get" also matches "config getx". */
+bool is_separated(std::string_view args)
 {
-    const std::string_view name = next_word(rest);
+    return args.empty() || args.front() == ' ' || args.front() == '\t';
+}
 
-    cfg::Store &config = cfg::store();
-    if (command == "get") {
-        const auto value = config.get_text(name);
-        return value ? "OK " + *value + "\n" : error(esp_err_to_name(value.error().code));
+/* The one setting name in args, or empty if there is not exactly one. */
+std::string_view only_name(std::string_view args)
+{
+    args = nexus::cli::trim(args);
+    return args.find_first_of(" \t") == std::string_view::npos ? args : std::string_view{};
+}
+
+CommandResult get_setting(nexus::InterfaceId, std::string_view args)
+{
+    if (!is_separated(args)) {
+        return unknown();
     }
-    if (command == "set") {
-        if (!rest) {
-            return error("usage: set <name> <value>");
-        }
-        /* Everything after the name is the value, spaces included. */
-        const auto result = config.set_text(name, *rest);
-        return result ? "OK\n" : error(result.error().message.c_str());
+    const std::string_view name = only_name(args);
+    if (name.empty()) {
+        return invalid("Usage: config get <name>");
     }
-    /* reset. Only for settings with a text form, not stored data. */
-    if (const auto value = config.get_text(name); !value) {
-        return error(esp_err_to_name(value.error().code));
+    const auto value = cfg::store().get_text(name);
+    if (!value) {
+        return invalid(esp_err_to_name(value.error().code));
     }
-    const auto result = config.reset(name);
-    return result ? "OK\n" : error(esp_err_to_name(result.error().code));
+    return CommandResult::success("OK " + *value + "\n");
+}
+
+CommandResult set_setting(nexus::InterfaceId, std::string_view args)
+{
+    if (!is_separated(args)) {
+        return unknown();
+    }
+    if (!args.empty()) {
+        // chop leading space
+        args.remove_prefix(1);
+    }
+    // find first space (separator of setting name and value)
+    const size_t space = args.find(' ');
+    if (space == 0 || space == std::string_view::npos) {
+        return invalid("Usage: config set <name> <value>");
+    }
+    /* Everything after the name is the value, spaces included. */
+    const auto result = cfg::store().set_text(args.substr(0, space), args.substr(space + 1));
+    return result ? CommandResult::success("OK\n") : invalid(result.error().message);
+}
+
+/* Only for settings with a text form, not stored data. */
+CommandResult reset_setting(nexus::InterfaceId, std::string_view args)
+{
+    if (!is_separated(args)) {
+        return unknown();
+    }
+    const std::string_view name = only_name(args);
+    if (name.empty()) {
+        return invalid("Usage: config reset <name>");
+    }
+    if (const auto value = cfg::store().get_text(name); !value) {
+        return invalid(esp_err_to_name(value.error().code));
+    }
+    const auto result = cfg::store().reset(name);
+    return result ? CommandResult::success("OK\n")
+                  : invalid(esp_err_to_name(result.error().code));
+}
+
+CommandResult export_settings(nexus::InterfaceId, std::string_view args)
+{
+    if (!is_separated(args)) {
+        return unknown();
+    }
+    args = nexus::cli::trim(args);
+    std::optional<std::string_view> module;
+    if (!args.empty()) {
+        module = args;
+    }
+    const auto json = cfg::store().export_json(module);
+    return json ? CommandResult::success(*json + "\n")
+                : invalid("unknown module or out of memory");
 }
 
 }  // namespace
 
-/* Kept here with run(), which handles these without registered prefixes. */
-void add_cli_usage(nexus::CommandRegistry &registry)
+bool register_cli_commands(nexus::CommandRegistry &registry)
 {
-    registry.add_cli_usage({"exit", "export [module]", "get <name>", "import",
-                            "reset <name>", "set <name> <value>"});
+    bool ok = true;
+    const auto add = [&](std::string prefix, nexus::CliCommandHandler handler,
+                         std::string usage) {
+        ok &= registry.add_cli(std::move(prefix), std::move(handler), {std::move(usage)}) ==
+              nexus::CliRegisterError::None;
+    };
+
+    add("config", [&registry](nexus::InterfaceId, std::string_view args) {
+        const std::string_view word = nexus::cli::trim(args);
+        if (!is_separated(args) || (!word.empty() && word != "help")) {
+            return unknown();
+        }
+        return CommandResult::success(registry.cli_help("config"));
+    }, "config help");
+    add("config get", get_setting, "config get <name>");
+    add("config set", set_setting, "config set <name> <value>");
+    add("config reset", reset_setting, "config reset <name>");
+    add("config export", export_settings, "config export [module]");
+    /* Session handles these, as they change its state. */
+    registry.add_cli_usage({"config import", "exit"});
+    return ok;
 }
 
-std::string ConfigCli::run(std::string_view line)
-{
-    std::optional<std::string_view> rest = line;
-    const std::string_view command = next_word(rest);
-
-    if (command == "export") {
-        const auto json = cfg::store().export_json(rest);
-        return json ? *json + "\n" : error("unknown module or out of memory");
-    }
-    if ((command == "get" || command == "set" || command == "reset") && rest) {
-        return value_command(command, rest);
-    }
-    return "Commands: get <name> | set <name> <value> | reset <name> |\n"
-           "  export [module] | import | exit\n";
-}
-
-std::string ConfigCli::import_json(const std::string &json)
+std::string ConfigImport::import_json(const std::string &json)
 {
     const auto result = cfg::store().import_json(json);
-    return result ? "OK imported\n" : error(result.error().message.c_str());
+    return result ? "OK imported\n" : "ERR " + result.error().message + "\n";
 }
 
 }  // namespace console

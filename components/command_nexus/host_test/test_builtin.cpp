@@ -48,7 +48,8 @@ int main()
     CHECK(uart.submit("1 1 1\r\n").ok() && entered == kUartInterface);
 
     const auto cli = [&](std::string_view line) {
-        return uart.submit_cli(line, [] { return CommandResult::success("fallback"); });
+        return uart.submit_cli(line);
+    };
     };
     registry.add_cli("wifi get ", [](InterfaceId, std::string_view) {
         return CommandResult::success();

@@ -4,8 +4,22 @@ The text interfaces. UART (interface 4) and Telnet (5 and up) behave alike: each
 starts in command mode, and command `111` enters CLI mode until `exit`.
 
 A `;` and everything after it on a line is ignored, in both modes. So a value
-containing `;` cannot be set with CLI `set`; use `import`, whose JSON is left
+containing `;` cannot be set with `config set`; use `config import`, whose JSON is left
 as typed, or the web API.
+
+## Config commands
+
+In CLI mode:
+
+| Command | Does |
+|---|---|
+| `config get <name>` | show a setting, e.g. `wifi.ssid` |
+| `config set <name> <value>` | change a setting |
+| `config reset <name>` | return a setting to its default |
+| `config export [module]` | print settings as JSON |
+| `config import` | paste JSON, then `END` (or `CANCEL`) |
+
+`help` lists every CLI command. `help config` lists all these config commands
 
 ## Telnet
 

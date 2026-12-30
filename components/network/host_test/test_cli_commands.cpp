@@ -87,9 +87,7 @@ int main()
     DenyAll authorizer;  // CLI commands retain the legacy no-permission behavior.
     nexus::Nexus nexus(4, registry, lock, authorizer);
     const auto run = [&](std::string_view line) {
-        return nexus.submit_cli(line, [] {
-            return nexus::CommandResult::failure(nexus::ErrorCode::UnknownCommand, "fallback");
-        });
+        return nexus.submit_cli(line);
     };
 
     auto result = run("wifi set channel 11");
@@ -125,9 +123,7 @@ int main()
     if (result.errorCode != static_cast<uint8_t>(nexus::ErrorCode::InvalidArgument)) return 12;
 
     nexus::Nexus radio(1, registry, lock, authorizer);
-    result = radio.submit_cli("wifi get channel", [] {
-        return nexus::CommandResult::success("unexpected fallback");
-    });
+    result = radio.submit_cli("wifi get channel");
     if (result.errorCode != static_cast<uint8_t>(nexus::ErrorCode::InvalidState)) return 13;
 
     std::puts("Wi-Fi CLI test passed");

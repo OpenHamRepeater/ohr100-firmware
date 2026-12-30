@@ -2,7 +2,7 @@
 
 namespace console {
 
-Session::Session(nexus::Nexus &nexus, bool &cli, CliBackend &backend, Writer write, bool echo)
+Session::Session(nexus::Nexus &nexus, bool &cli, ImportBackend &backend, Writer write, bool echo)
     : nexus_(nexus), cli_(cli), backend_(backend), write_(std::move(write)), echo_(echo)
 {
 }
@@ -90,14 +90,13 @@ void Session::line_done()
     } else if (line_ == "exit") {
         cli_ = false;
         print("OK command mode\n");
-    } else if (line_ == "import") {
+    } else if (line_ == "config import") {
         importing_ = true;
         json_.clear();
         json_fits_ = true;
         print("Paste JSON, then END (or CANCEL)\n");
     } else if (!line_.empty()) {
-        const nexus::CommandResult result = nexus_.submit_cli(
-            line_, [this] { return nexus::CommandResult::success(backend_.run(line_)); });
+        const nexus::CommandResult result = nexus_.submit_cli(line_);
         if (result.ok()) {
             print(result.message);
         } else {

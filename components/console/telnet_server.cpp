@@ -99,7 +99,7 @@ struct Connection {
     TelnetFilter filter;
     Session session;
 
-    Connection(int socket_fd, nexus::Nexus &nexus, CliBackend &backend)
+    Connection(int socket_fd, nexus::Nexus &nexus, ImportBackend &backend)
         : fd(socket_fd),
           session(nexus, cli_flag(nexus.id()), backend,
                   [this](std::string_view text) { write(text); }, false)
@@ -136,7 +136,7 @@ struct Connection {
 };
 
 void accept_client(int listener, std::optional<Connection> &client, nexus::Nexus &nexus,
-                   CliBackend &backend)
+                   ImportBackend &backend)
 {
     const int fd = accept(listener, nullptr, nullptr);
     if (fd < 0) {
@@ -168,7 +168,7 @@ void serve(int slot, int port)
     }
     ESP_LOGI(kTag, "Interface %u on TCP port %d", nexus.id(), port);
 
-    ConfigCli backend;
+    ConfigImport backend;
     std::optional<Connection> client;
     /* Checked often, so changed settings apply within a moment. */
     while (wanted_port(slot) == port) {

@@ -1,13 +1,16 @@
-/* CLI mode as it is today: the plain config commands. */
+/* CLI mode's "config" commands, for the config store. */
 #pragma once
 
 #include "console_session.hpp"
 
 namespace console {
 
-class ConfigCli final : public CliBackend {
+/* Adds the config commands, and help lines for those the Session handles
+ * itself (config import and exit). registry must outlive its handlers. */
+bool register_cli_commands(nexus::CommandRegistry &registry);
+
+class ConfigImport final : public ImportBackend {
 public:
-    std::string run(std::string_view line) override;
     std::string import_json(const std::string &json) override;
 };
 

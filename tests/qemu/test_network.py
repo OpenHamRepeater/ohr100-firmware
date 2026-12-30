@@ -75,7 +75,7 @@ def test_ap_mode_always_does_not_join(device):
 
 
 def test_ap_mode_never(device):
-    device.command("set wifi.ap_mode 0")
+    device.command("config set wifi.ap_mode 0")
     device.expect(OFF, 10)
     assert device.dns_lookup("example.org") is None
 

@@ -41,20 +41,17 @@ under the same execution mutex, using the longest matching prefix. Duplicate
 or invalid prefixes fail registration. Prefixes may overlap intentionally so
 specific commands take precedence over general ones.
 
-When no registered prefix matches, the console falls back to the existing
-configuration CLI (`get`, `set`, `reset`, `export`, and `import`). This keeps
-the current serial configuration workflow intact. CLI mode retains the
-existing no-permission-check behavior; command `111` itself is authorized in
+CLI mode has no permission checks; command `111` itself is authorized in
 command mode.
 
 Each prefix registers its usage lines with its handler, and `help` lists them
-all. `help wifi` lists those starting with `wifi`. Commands handled by the
-config CLI fallback add their lines with `add_cli_usage`.
+all. `help wifi` lists those starting with `wifi`. Commands the console session
+handles itself add their lines with `add_cli_usage`.
 
 ## Built-in commands
 
-`100` is the healthcheck. `111` puts the serial console in CLI mode, which is
-the config CLI and registered component commands; `exit` returns to command mode. In CLI mode, `help [command]` lists commands.
+`100` is the healthcheck. `111` puts the serial console in CLI mode, where the
+registered component commands run; `exit` returns to command mode. In CLI mode, `help [command]` lists commands.
 
 ## Tests
 

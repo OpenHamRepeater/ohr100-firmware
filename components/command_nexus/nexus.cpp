@@ -42,8 +42,7 @@ CommandResult Nexus::submit(std::string_view input)
     return command->handler(id_, parsed->arguments);
 }
 
-CommandResult Nexus::submit_cli(std::string_view input,
-                                const std::function<CommandResult()> &fallback)
+CommandResult Nexus::submit_cli(std::string_view input)
 {
     if (!is_text_interface(id_)) {
         return CommandResult::failure(ErrorCode::InvalidState,
@@ -57,10 +56,7 @@ CommandResult Nexus::submit_cli(std::string_view input,
     if (const auto match = registry_.find_cli(input)) {
         return match->command->handler(id_, match->arguments);
     }
-    if (fallback) {
-        return fallback();
-    }
-    return CommandResult::failure(ErrorCode::UnknownCommand, "Unknown CLI command");
+    return CommandResult::failure(ErrorCode::UnknownCommand, "Unknown command, type help");
 }
 
 CommandResult Nexus::run_locked(const std::function<CommandResult()> &work)

@@ -4,6 +4,7 @@
 #include "auth_commands.hpp"
 #include "auth_device.hpp"
 #include "builtin_commands.hpp"
+#include "config_cli.hpp"
 #include "freertos_lock.hpp"
 #include "nexus.hpp"
 #include "sdkconfig.h"
@@ -72,7 +73,7 @@ extern "C" void app_main(void)
 #endif
 
     /* CLI MODE */
-    console::add_cli_usage(registry);
+    registered &= console::register_cli_commands(registry);
     registered &= net::register_cli_commands(registry);
     registered &= system_cli::register_commands(registry); // TODO rename to register_cli_commands
 
