@@ -61,11 +61,18 @@ extern "C" void app_main(void)
     /* All commands are registered before any interface takes them. */
     static nexus::CommandRegistry registry;
     static nexus::FreeRtosLock lock;
-    bool registered = auth::register_commands(registry, users);
+    bool registered = true;
+
+    /* COMMAND MODE */
+    registered &=auth::register_commands(registry, users);
     registered &= nexus::register_builtin_commands(registry, console::enter_cli);
 #if CONFIG_OHR_TEST_COMMANDS
     registered &= register_test_commands(registry);
 #endif
+
+    /* CLI MODE */
+    registered &= net::register_cli_commands(registry);
+
     ESP_ERROR_CHECK(registered ? ESP_OK : ESP_FAIL);
     static nexus::Nexus uart(nexus::kUartInterface, registry, lock, users);
 

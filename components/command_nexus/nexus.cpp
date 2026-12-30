@@ -42,6 +42,27 @@ CommandResult Nexus::submit(std::string_view input)
     return command->handler(id_, parsed->arguments);
 }
 
+CommandResult Nexus::submit_cli(std::string_view input,
+                                const std::function<CommandResult()> &fallback)
+{
+    if (!is_text_interface(id_)) {
+        return CommandResult::failure(ErrorCode::InvalidState,
+                                      "CLI mode requires a text interface");
+    }
+    if (!lock_.try_lock_for(busy_timeout_)) {
+        return CommandResult::failure(ErrorCode::Busy, "Busy, try again");
+    }
+    const std::lock_guard guard(lock_, std::adopt_lock);
+
+    if (const auto match = registry_.find_cli(input)) {
+        return match->command->handler(id_, match->arguments);
+    }
+    if (fallback) {
+        return fallback();
+    }
+    return CommandResult::failure(ErrorCode::UnknownCommand, "Unknown CLI command");
+}
+
 CommandResult Nexus::run_locked(const std::function<CommandResult()> &work)
 {
     if (!lock_.try_lock_for(busy_timeout_)) {

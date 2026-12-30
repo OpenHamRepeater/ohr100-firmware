@@ -8,6 +8,7 @@
 
 #include <functional>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -31,7 +32,21 @@ struct Command {
     GetTargetInterface get_target_interface = {};  /* empty: never has a target */
 };
 
+/* CLI handlers receive the text following their registered prefix. */
+using CliCommandHandler =
+    std::function<CommandResult(InterfaceId interface_id, std::string_view args)>;
+
+struct CliCommand {
+    CliCommandHandler handler;
+};
+
+struct CliCommandMatch {
+    const CliCommand *command;
+    std::string_view arguments;
+};
+
 enum class RegisterError : uint8_t { None, BadId, NoHandler, Duplicate };
+enum class CliRegisterError : uint8_t { None, InvalidPrefix, NoHandler, Duplicate };
 
 class CommandRegistry {
 public:
@@ -41,8 +56,18 @@ public:
     /* nullptr if unknown. Stays valid while other commands are added. */
     const Command *find(CommandId id) const;
 
+    /* Registers a CLI prefix. Prefixes may overlap: find_cli selects the
+     * longest match, so a specific command takes precedence over a general
+     * one. Empty prefixes and line terminators are invalid. */
+    CliRegisterError add_cli(std::string prefix, CliCommandHandler handler);
+
+    /* The returned handler remains valid while the registry is unchanged.
+     * arguments is a view into input, with the matched prefix removed. */
+    std::optional<CliCommandMatch> find_cli(std::string_view input) const;
+
 private:
     std::map<CommandId, Command> commands_;
+    std::map<std::string, CliCommand, std::less<>> cli_commands_;
 };
 
 }  // namespace nexus

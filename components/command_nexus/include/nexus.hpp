@@ -25,6 +25,13 @@ public:
      * so the caller can safely do slow output with the result. */
     CommandResult submit(std::string_view input);
 
+    /* Run a CLI line under the shared lock. Registered textual prefixes are
+     * matched longest-first. If none matches, fallback runs with the lock
+     * held (the console uses it for the legacy config CLI). CLI commands
+     * currently retain the legacy CLI's no-permission-check behavior. */
+    CommandResult submit_cli(std::string_view input,
+                             const std::function<CommandResult()> &fallback);
+
     /* Run other work that must not overlap commands, such as CLI mode's.
      * Returns BUSY, without running it, on the same timeout. */
     CommandResult run_locked(const std::function<CommandResult()> &work);

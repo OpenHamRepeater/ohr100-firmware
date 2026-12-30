@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <string>
 
+#include "command_registry.hpp"
 #include "esp_err.h"
 
 namespace net {
@@ -40,6 +41,9 @@ struct Status {
 
 /* Add the settings and start networking. Call after nvs_flash_init(). */
 esp_err_t start();
+
+/* Register Wi-Fi's CLI-mode commands before text interfaces start. */
+bool register_cli_commands(nexus::CommandRegistry &registry);
 Status status();
 
 /* The access point's IPv4 address, in network byte order. */

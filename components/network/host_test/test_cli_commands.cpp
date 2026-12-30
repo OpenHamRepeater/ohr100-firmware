@@ -1,0 +1,110 @@
+#include <chrono>
+#include <cstdio>
+#include <map>
+#include <mutex>
+
+#include "config_store.hpp"
+#include "network.hpp"
+#include "nexus.hpp"
+
+namespace cfg {
+namespace {
+std::map<std::string, std::string> values;
+}
+
+Store &store()
+{
+    static Store instance;
+    return instance;
+}
+
+Result<std::string> Store::get_text(std::string_view name) const
+{
+    const auto it = values.find(std::string(name));
+    if (it != values.end()) {
+        return it->second;
+    }
+    if (name == "wifi.channel") {
+        return std::string("6");
+    }
+    if (name == "wifi.ap_mode") {
+        return std::string("3");
+    }
+    if (name == "wifi.ap_password") {
+        return std::string("openhamrepeater");
+    }
+    if (name == "wifi.ssid" || name == "wifi.password") {
+        return std::string();
+    }
+    return std::unexpected(Error{1, "Unknown setting"});
+}
+
+Result<> Store::set_text(std::string_view name, std::string_view value)
+{
+    values[std::string(name)] = std::string(value);
+    return {};
+}
+
+Result<> Store::reset(std::string_view name)
+{
+    values.erase(std::string(name));
+    return {};
+}
+}  // namespace cfg
+
+namespace {
+struct TestLock final : nexus::ExecutionLock {
+    std::timed_mutex mutex;
+    bool try_lock_for(std::chrono::milliseconds timeout) override
+    {
+        return mutex.try_lock_for(timeout);
+    }
+    void unlock() override { mutex.unlock(); }
+};
+
+struct DenyAll final : nexus::Authorizer {
+    bool may_run(nexus::InterfaceId, nexus::CommandId) override { return false; }
+};
+}  // namespace
+
+int main()
+{
+    nexus::CommandRegistry registry;
+    if (!net::register_cli_commands(registry)) {
+        return 1;
+    }
+    TestLock lock;
+    DenyAll authorizer;  // CLI commands retain the legacy no-permission behavior.
+    nexus::Nexus nexus(4, registry, lock, authorizer);
+    const auto run = [&](std::string_view line) {
+        return nexus.submit_cli(line, [] {
+            return nexus::CommandResult::failure(nexus::ErrorCode::UnknownCommand, "fallback");
+        });
+    };
+
+    auto result = run("wifi set channel 11");
+    if (!result.ok() || result.message != "OK\n") return 2;
+    result = run("wifi get channel");
+    if (!result.ok() || result.message != "OK 11\n") return 3;
+    result = run("wifi set ssid office repeater");
+    if (!result.ok()) return 4;
+    result = run("wifi get ssid");
+    if (!result.ok() || result.message != "OK office repeater\n") return 5;
+    result = run("wifi reset channel");
+    if (!result.ok()) return 6;
+    result = run("wifi get channel");
+    if (!result.ok() || result.message != "OK 6\n") return 7;
+    result = run("wifi set missing nope");
+    if (result.errorCode != static_cast<uint8_t>(nexus::ErrorCode::InvalidArgument)) return 8;
+    result = run("wifi help");
+    if (!result.ok() || result.message.find("wifi get") == std::string::npos) return 9;
+
+    nexus::Nexus radio(1, registry, lock, authorizer);
+    result = radio.submit_cli("wifi get channel", [] {
+        return nexus::CommandResult::success("unexpected fallback");
+    });
+    if (result.errorCode != static_cast<uint8_t>(nexus::ErrorCode::InvalidState)) return 10;
+
+    std::puts("Wi-Fi CLI test passed");
+    return 0;
+}

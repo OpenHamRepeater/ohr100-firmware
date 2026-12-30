@@ -3,8 +3,9 @@
 Command parsing and dispatch for all interfaces. See
 `References/command_nexus_implementation_plan.md`.
 
-So far this holds the parser, the registry and dispatch. No interface uses them
-yet, and there is no Auth.
+The registry, parser and dispatch are shared by all interfaces. Each text
+interface has its own `Nexus` instance and console session; radio interfaces
+remain command-mode/DTMF only.
 
 ## Dispatch
 
@@ -32,10 +33,24 @@ std::optional<InterfaceId> tone_target(std::string_view args)
 
 With 4 digit arguments, `0800` acts on the sender and `08002` on radio port 2.
 
+## CLI mode
+
+`111` switches UART or Telnet into CLI mode; `exit` switches that session back
+to command mode. CLI lines are dispatched to registered component prefixes
+under the same execution mutex, using the longest matching prefix. Duplicate
+or invalid prefixes fail registration. Prefixes may overlap intentionally so
+specific commands take precedence over general ones.
+
+When no registered prefix matches, the console falls back to the existing
+configuration CLI (`get`, `set`, `reset`, `export`, and `import`). This keeps
+the current serial configuration workflow intact. CLI mode retains the
+existing no-permission-check behavior; command `111` itself is authorized in
+command mode.
+
 ## Built-in commands
 
 `100` is the healthcheck. `111` puts the serial console in CLI mode, which is
-the plain config command set; `exit` returns to command mode.
+the config CLI and registered component commands; `exit` returns to command mode.
 
 ## Tests
 

@@ -56,18 +56,17 @@ void Session::run_cli(const std::function<std::string()> &work)
     }
 }
 
-/* The line without its comment: ';' and everything after it */
+/* The line without its comment: ';' and everything after it, also trims trailing whitespace */
 static std::string_view without_comment(std::string_view line)
 {
     const size_t comment = line.find(';');
     if (comment == std::string_view::npos) {
         return line;
     }
-    return line.substr(0, comment);
     // remove trailing whitespace after removing comment
-    // line = line.substr(0, comment);
-    // const size_t last = line.find_last_not_of(" \t");
-    // return line.substr(0, last == std::string_view::npos ? 0 : last + 1);
+    line = line.substr(0, comment);
+    const size_t last = line.find_last_not_of(" \t");
+    return line.substr(0, last == std::string_view::npos ? 0 : last + 1);
 }
 
 void Session::line_done()
@@ -97,7 +96,13 @@ void Session::line_done()
         json_fits_ = true;
         print("Paste JSON, then END (or CANCEL)\n");
     } else if (!line_.empty()) {
-        run_cli([this] { return backend_.run(line_); });
+        const nexus::CommandResult result = nexus_.submit_cli(
+            line_, [this] { return nexus::CommandResult::success(backend_.run(line_)); });
+        if (result.ok()) {
+            print(result.message);
+        } else {
+            print("ERR " + std::to_string(result.errorCode) + " " + result.message + "\n");
+        }
     }
 }
 

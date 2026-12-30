@@ -5,9 +5,23 @@ else()
 endif()
 
 idf_component_register(
-    SRCS "manager.cpp" "settings.cpp" "policy.cpp" "${radio}"
-         "captive_dns.cpp" "dns_reply.cpp"
+    SRCS
+        "${radio}"
+        "captive_dns.cpp"
+        "cli_commands.cpp"
+        "dns_reply.cpp"
+        "manager.cpp"
+        "policy.cpp"
+        "settings.cpp"
     INCLUDE_DIRS "include"
+    REQUIRES command_nexus
     PRIV_INCLUDE_DIRS "."
-    PRIV_REQUIRES config_store esp_eth esp_event esp_netif esp_wifi esp_timer lwip
+    PRIV_REQUIRES
+        config_store
+        esp_eth
+        esp_event
+        esp_netif
+        esp_timer
+        esp_wifi
+        lwip
 )

@@ -72,6 +72,18 @@ static void test_session()
     registry.add({100, "hello", [](InterfaceId, std::string_view) {
                       return CommandResult::success("hi");
                   }});
+    CHECK(registry.add_cli("wifi ", [](InterfaceId, std::string_view args) {
+        return CommandResult::success("general:" + std::string(args) + "\n");
+    }) == CliRegisterError::None);
+    CHECK(registry.add_cli("wifi set ", [](InterfaceId, std::string_view args) {
+        return CommandResult::success("specific:" + std::string(args) + "\n");
+    }) == CliRegisterError::None);
+    CHECK(registry.add_cli("wifi fail", [](InterfaceId, std::string_view) {
+        return CommandResult::failure(ErrorCode::InvalidArgument, "bad Wi-Fi command");
+    }) == CliRegisterError::None);
+    CHECK(registry.add_cli("wifi set ", [](InterfaceId, std::string_view) {
+        return CommandResult::success("wrong\n");
+    }) == CliRegisterError::Duplicate);
     Terminal t(registry, auth);
 
     CHECK(t.type("100\n") == "OK hi\n");
@@ -94,6 +106,9 @@ static void test_session()
     lock.busy = false;
 
     t.cli = true;
+    CHECK(t.type("wifi set channel 11\n") == "specific:channel 11\n");
+    CHECK(t.type("wifi help\n") == "general:help\n");
+    CHECK(t.type("wifi fail\n") == "ERR 4 bad Wi-Fi command\n");
     CHECK(t.type("get a\b b\n") == "ran\n" && t.backend.last == "get  b");
     lock.busy = true;
     t.backend.last.clear();
