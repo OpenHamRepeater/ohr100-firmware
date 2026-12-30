@@ -43,7 +43,8 @@ esp_err_t mount();
 esp_err_t unmount();
 bool available();
 Space sd_space();
-esp_err_t list(std::string_view path, std::vector<Entry> &entries);
+esp_err_t list(std::string_view path, std::vector<Entry> &entries,
+               size_t max_entries = 0, bool *truncated = nullptr);
 
 /* path is relative to the SD root; absolute paths and traversal are rejected.
  * Modes are "rb", "wb", and "ab" (plus standard stdio variants). Every stream

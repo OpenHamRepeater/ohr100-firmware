@@ -231,8 +231,10 @@ Space sd_space()
     return result;
 }
 
-esp_err_t list(std::string_view path, std::vector<Entry> &entries)
+esp_err_t list(std::string_view path, std::vector<Entry> &entries,
+               size_t max_entries, bool *truncated)
 {
+    if (truncated) *truncated = false;
     if (!valid_relative_path(path)) return ESP_ERR_INVALID_ARG;
     std::scoped_lock lock(g_mutex);
     if (!g_mounted) return ESP_ERR_INVALID_STATE;
@@ -243,6 +245,10 @@ esp_err_t list(std::string_view path, std::vector<Entry> &entries)
     entries.clear();
     while (dirent *item = readdir(dir)) {
         if (!std::strcmp(item->d_name, ".") || !std::strcmp(item->d_name, "..")) continue;
+        if (max_entries > 0 && entries.size() >= max_entries) {
+            if (truncated) *truncated = true;
+            break;
+        }
         Entry entry;
         entry.name = item->d_name;
         const std::string child = directory + "/" + entry.name;
