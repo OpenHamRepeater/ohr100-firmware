@@ -43,20 +43,30 @@ const char *task_state_name(eTaskState state)
 struct HeapUse {
     size_t total;
     size_t free;
-    size_t used; // TODO remove from struct and just calculate when needed or make this a calculated field
+
+    size_t used() const
+    {
+        return total >= free ? total - free : 0;
+    }
+
+    unsigned used_percent() const
+    {
+        return total == 0 ? 0 : static_cast<unsigned>((used() * 100) / total);
+    }
 };
 
 HeapUse heap_use(uint32_t capabilities)
 {
     const size_t total = heap_caps_get_total_size(capabilities);
     const size_t free = heap_caps_get_free_size(capabilities);
-    return {total, free, total >= free ? total - free : 0};
+    return {total, free};
 }
 
 std::string memory_json(const HeapUse &memory)
 {
     return "{\"total_bytes\":" + std::to_string(memory.total) +
-           ",\"used_bytes\":" + std::to_string(memory.used) +
+           ",\"used_bytes\":" + std::to_string(memory.used()) +
+           ",\"used_percent\":" + std::to_string(memory.used_percent()) +
            ",\"free_bytes\":" + std::to_string(memory.free) + "}";
 }
 
@@ -88,7 +98,7 @@ CommandResult ps_command(nexus::InterfaceId, std::string_view args)
             output += "{\"name\":" + nexus::cli::json_quote(task.pcTaskName) +
                       ",\"state\":" + nexus::cli::json_quote(task_state_name(task.eCurrentState)) +
                       ",\"priority\":" + std::to_string(task.uxCurrentPriority) +
-                      ",\"stack_high_watermark\":" +
+                      ",\"stack_min_free_bytes\":" +
                       std::to_string(task.usStackHighWaterMark) + "}";
         }
         output += "]}\n";
@@ -97,13 +107,15 @@ CommandResult ps_command(nexus::InterfaceId, std::string_view args)
 
     std::string output =
         "Tasks: " + std::to_string(count) +
-        "\nInternal RAM: " + std::to_string(internal.used) + " used / " +
+        "\nInternal RAM: " + std::to_string(internal.used()) + " (" +
+            std::to_string(internal.used_percent()) + "%) used / " +
             std::to_string(internal.total) + " bytes total (" +
-            std::to_string(internal.free) + " free)"+
-        "\nPSRAM: " + std::to_string(psram.used) + " used / " + std::to_string(psram.total) +
-            " bytes total (" + std::to_string(psram.free) + " free)\n\n";
-    // TODO can this get padded so the table is aligned?
-    output += "Task | State | Priority | Stack HWM\n";
+            std::to_string(internal.free) + " free)" +
+        "\nPSRAM: " + std::to_string(psram.used()) + " (" +
+            std::to_string(psram.used_percent()) + "%) used / " +
+            std::to_string(psram.total) + " bytes total (" +
+            std::to_string(psram.free) + " free)\n\n";
+    output += "Task | State | Priority | Min Free Stack (bytes)\n";
     for (const TaskStatus_t &task : tasks) {
         output += std::string(task.pcTaskName) + " | " + task_state_name(task.eCurrentState) +
                   " | " + std::to_string(task.uxCurrentPriority) + " | " +
@@ -117,7 +129,12 @@ const esp_partition_t *ota_slot(esp_partition_subtype_t subtype)
     return esp_partition_find_first(ESP_PARTITION_TYPE_APP, subtype, nullptr);
 }
 
-std::optional<std::string> partition_version(const esp_partition_t *partition)
+struct AppInfo {
+    std::string version;
+    std::string compile_timestamp;
+};
+
+std::optional<AppInfo> partition_info(const esp_partition_t *partition)
 {
     if (!partition) {
         return std::nullopt;
@@ -126,8 +143,16 @@ std::optional<std::string> partition_version(const esp_partition_t *partition)
     if (esp_ota_get_partition_description(partition, &description) != ESP_OK) {
         return std::nullopt;
     }
-    return std::string(description.version,
-                       strnlen(description.version, sizeof(description.version)));
+
+    const std::string date(description.date,
+                           strnlen(description.date, sizeof(description.date)));
+    const std::string time(description.time,
+                           strnlen(description.time, sizeof(description.time)));
+    return AppInfo{
+        .version = std::string(description.version,
+                               strnlen(description.version, sizeof(description.version))),
+        .compile_timestamp = date.empty() || time.empty() ? "" : date + " " + time,
+    };
 }
 
 CommandResult ota_status_command(nexus::InterfaceId, std::string_view args)
@@ -149,21 +174,40 @@ CommandResult ota_status_command(nexus::InterfaceId, std::string_view args)
         running_slot = "factory";
     }
 
-    const std::optional<std::string> version0 = partition_version(ota0);
-    const std::optional<std::string> version1 = partition_version(ota1);
+    const std::optional<AppInfo> info0 = partition_info(ota0);
+    const std::optional<AppInfo> info1 = partition_info(ota1);
     if (json) {
+        const auto json_value = [](const std::optional<std::string> &value) {
+            return value ? nexus::cli::json_quote(*value) : std::string("null");
+        };
+        const std::optional<std::string> version0 =
+            info0 ? std::optional<std::string>(info0->version) : std::nullopt;
+        const std::optional<std::string> version1 =
+            info1 ? std::optional<std::string>(info1->version) : std::nullopt;
+        const std::optional<std::string> timestamp0 =
+            info0 && !info0->compile_timestamp.empty()
+                ? std::optional<std::string>(info0->compile_timestamp) : std::nullopt;
+        const std::optional<std::string> timestamp1 =
+            info1 && !info1->compile_timestamp.empty()
+                ? std::optional<std::string>(info1->compile_timestamp) : std::nullopt;
         return CommandResult::success(
             "{\"running_slot\":" + nexus::cli::json_quote(running_slot) +
-            ",\"ota_0_version\":" +
-            (version0 ? nexus::cli::json_quote(*version0) : "null") +
-            ",\"ota_1_version\":" +
-            (version1 ? nexus::cli::json_quote(*version1) : "null") + "}\n");
+            ",\"ota_0_version\":" + json_value(version0) +
+            ",\"ota_0_compile_timestamp\":" + json_value(timestamp0) +
+            ",\"ota_1_version\":" + json_value(version1) +
+            ",\"ota_1_compile_timestamp\":" + json_value(timestamp1) + "}\n");
     }
 
     return CommandResult::success(
         "Running slot: " + std::string(running_slot) +
-        "\nota_0 version: " + (version0 ? *version0 : "not installed") +
-        "\nota_1 version: " + (version1 ? *version1 : "not installed") + "\n");
+        "\nota_0 version: " + (info0 ? info0->version : "not installed") +
+        "\nota_0 compile timestamp: " +
+            (info0 ? (info0->compile_timestamp.empty() ? "unknown" : info0->compile_timestamp)
+                   : "not installed") +
+        "\nota_1 version: " + (info1 ? info1->version : "not installed") +
+        "\nota_1 compile timestamp: " +
+            (info1 ? (info1->compile_timestamp.empty() ? "unknown" : info1->compile_timestamp)
+                   : "not installed") + "\n");
 }
 
 }  // namespace
