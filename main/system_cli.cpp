@@ -204,10 +204,10 @@ CommandResult ota_status_command(nexus::InterfaceId, std::string_view args)
         "\nota_0 compile timestamp: " +
             (info0 ? (info0->compile_timestamp.empty() ? "unknown" : info0->compile_timestamp)
                    : "not installed") +
-        "\nota_1 version: " + (info1 ? info1->version : "not installed") +
+        " UTC\nota_1 version: " + (info1 ? info1->version : "not installed") +
         "\nota_1 compile timestamp: " +
             (info1 ? (info1->compile_timestamp.empty() ? "unknown" : info1->compile_timestamp)
-                   : "not installed") + "\n");
+                   : "not installed") + " UTC\n");
 }
 
 }  // namespace

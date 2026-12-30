@@ -146,8 +146,8 @@ int main()
 
     result = run("ota status");
     if (!result.ok() ||
-        result.message.find("ota_0 compile timestamp: Dec 30 2026 00:34:00") == std::string::npos ||
-        result.message.find("ota_1 compile timestamp: Dec 29 2026 23:15:42") == std::string::npos) {
+        result.message.find("ota_0 compile timestamp: Dec 30 2026 00:34:00 UTC") == std::string::npos ||
+        result.message.find("ota_1 compile timestamp: Dec 29 2026 23:15:42 UTC") == std::string::npos) {
         return 4;
     }
 
