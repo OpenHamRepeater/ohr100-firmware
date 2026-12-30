@@ -13,11 +13,16 @@ pretty much any of the informational commands should default to outputting data 
 
 The error message for an unknown command should include information pointing the user to use the "help" command
 
-### core
+### storage
+
+these should be a part of the storage component, but ideally they would not need a "storage" prefix
 
 - lsblk
   - shows connected SD card (if present) and free/used/total space on it
   - shows NVS used/free space
+- ls [path]
+  - shows a list of files/directories in the current directory (no path means start in the root of the SD card)
+  - this should show the file/directory name and for files, show the file size
 
 ### Network related
 
