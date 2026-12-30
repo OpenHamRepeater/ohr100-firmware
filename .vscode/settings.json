@@ -3,6 +3,10 @@
     "APRS",
     "callsign"
   ],
+  "files.associations": {
+    "sdkconfig": "shellscript",
+    "sdkconfig.defaults": "shellscript"
+  },
   "idf.currentSetup": "/opt/esp/idf",
   "idf.openOcdConfigs": [
     "board/esp32s3-builtin.cfg"
