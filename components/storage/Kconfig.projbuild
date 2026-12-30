@@ -2,10 +2,10 @@ menu "OpenHamRepeater storage"
 
 config OHR_SD_SPI_HOST
     int "SPI host used by the SD card"
-    range 1 3
-    default 2
+    range 0 2
+    default 1
     help
-        ESP32-S3 SPI host number. SPI2_HOST (2) is the normal choice.
+        ESP32-S3 SPI host number. SPI2_HOST (1) is the normal choice.
 
 config OHR_SD_PIN_MOSI
     int "SD card MOSI GPIO"
