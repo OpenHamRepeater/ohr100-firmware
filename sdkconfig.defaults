@@ -20,9 +20,6 @@ CONFIG_PARTITION_TABLE_FILENAME="partitions.csv"
 # Store PHY calibration data in the phy_init partition instead of NVS
 CONFIG_ESP_PHY_CALIBRATION_MODE=y
 
-# Required by `ps` to enumerate FreeRTOS tasks and their stack high-water marks.
-CONFIG_FREERTOS_USE_TRACE_FACILITY=y
-
 # 16MB flash
 CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
 
@@ -40,7 +37,6 @@ CONFIG_SPIRAM_USE_MALLOC=y
 #CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y
 #CONFIG_FREERTOS_PLACE_TASK_STACKS_IN_EXT_RAM=y
 #CONFIG_ESP_EVENT_LOOP_IN_EXT_RAM=y
-
 ## Enable PSRAM memory test during initialization
 CONFIG_SPIRAM_MEMTEST=y
 
@@ -60,3 +56,6 @@ CONFIG_WEB_MINIFY=n
 
 # Debugging during development. These can probably be removed for prod
 CONFIG_HTTPD_LOG_PURGE_DATA=y
+
+# Required by `ps` to enumerate FreeRTOS tasks and their stack high-water marks.
+CONFIG_FREERTOS_USE_TRACE_FACILITY=y

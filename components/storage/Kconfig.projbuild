@@ -1,0 +1,38 @@
+menu "OpenHamRepeater storage"
+
+config OHR_SD_SPI_HOST
+    int "SPI host used by the SD card"
+    range 1 3
+    default 2
+    help
+        ESP32-S3 SPI host number. SPI2_HOST (2) is the normal choice.
+
+config OHR_SD_PIN_MOSI
+    int "SD card MOSI GPIO"
+    range -1 48
+    default -1
+
+config OHR_SD_PIN_MISO
+    int "SD card MISO GPIO"
+    range -1 48
+    default -1
+
+config OHR_SD_PIN_SCLK
+    int "SD card SCLK GPIO"
+    range -1 48
+    default -1
+
+config OHR_SD_PIN_CS
+    int "SD card chip-select GPIO"
+    range -1 48
+    default -1
+
+config OHR_SD_MAX_TRANSFER
+    int "SD card maximum transfer size (bytes)"
+    range 512 65536
+    default 16384
+    help
+        Larger transfers improve sequential audio throughput. The FAT/VFS
+        file API remains streaming; it does not buffer whole files in RAM.
+
+endmenu

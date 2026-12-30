@@ -5,22 +5,23 @@
 #include "auth_device.hpp"
 #include "builtin_commands.hpp"
 #include "config_cli.hpp"
-#include "freertos_lock.hpp"
-#include "nexus.hpp"
-#include "sdkconfig.h"
-#include "freertos/FreeRTOS.h"
-#include "freertos/task.h"
-#include "esp_chip_info.h"
-#include "esp_flash.h"
-#include "esp_system.h"
-#include "esp_psram.h"
-#include "esp_err.h"
-#include "nvs_flash.h"
 #include "config_store.hpp"
 #include "console.hpp"
-#include "web_server.hpp"
+#include "esp_chip_info.h"
+#include "esp_err.h"
+#include "esp_flash.h"
+#include "esp_psram.h"
+#include "esp_system.h"
+#include "freertos_lock.hpp"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "network.hpp"
+#include "nexus.hpp"
+#include "nvs_flash.h"
+#include "sdkconfig.h"
+#include "storage.hpp"
 #include "system_cli.hpp"
+#include "web_server.hpp"
 
 #if CONFIG_OHR_TEST_COMMANDS
 /* "999 NNN" keeps the execution lock for NNN tenths of a second. */
@@ -76,10 +77,12 @@ extern "C" void app_main(void)
     registered &= console::register_cli_commands(registry);
     registered &= net::register_cli_commands(registry);
     registered &= system_cli::register_commands(registry); // TODO rename to register_cli_commands
+    registered &= storage::register_cli_commands(registry);
 
     ESP_ERROR_CHECK(registered ? ESP_OK : ESP_FAIL);
     static nexus::Nexus uart(nexus::kUartInterface, registry, lock, users);
 
+    ESP_ERROR_CHECK(storage::start());
     ESP_ERROR_CHECK(net::start());
     ESP_ERROR_CHECK(web::start());
     ESP_ERROR_CHECK(console::start_uart(uart));

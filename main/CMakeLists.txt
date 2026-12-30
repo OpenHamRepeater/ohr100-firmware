@@ -18,6 +18,7 @@ idf_component_register(
         network
         nvs_flash
         spi_flash
+        storage
         web
     INCLUDE_DIRS
         ""
