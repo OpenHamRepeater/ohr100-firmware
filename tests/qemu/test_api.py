@@ -114,6 +114,4 @@ def test_the_api_needs_a_password(device):
     reply = device.http("GET", "/api/v1/status", auth=False)
     assert reply.status == 401
     wrong = {"Authorization": "Basic QURNSU46OTk5OTk5"}     # ADMIN:999999
-    for _ in range(5):
-        assert device.http("GET", "/api/v1/status", headers=wrong).status == 401
-    assert device.http("GET", "/api/v1/status").status == 429
+    assert device.http("GET", "/api/v1/status", headers=wrong).status == 401

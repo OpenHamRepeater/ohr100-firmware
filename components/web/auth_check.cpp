@@ -1,7 +1,5 @@
 #include "auth_check.hpp"
 
-#include <algorithm>
-
 namespace web {
 
 std::optional<Credentials> parse_basic(std::string_view header)
@@ -14,7 +12,6 @@ std::optional<Credentials> parse_basic(std::string_view header)
     }
     header.remove_prefix(kScheme.size());
 
-    // Decode base64 creds
     std::string text;
     uint32_t bits = 0;
     int count = 0;
@@ -30,47 +27,11 @@ std::optional<Credentials> parse_basic(std::string_view header)
             text += static_cast<char>((bits >> count) & 0xff);
         }
     }
-
-    // split decoded creds into username and password
     const size_t colon = text.find(':');
     if (colon == std::string::npos) {
         return std::nullopt;
     }
     return Credentials{text.substr(0, colon), text.substr(colon + 1)};
-}
-
-std::chrono::seconds LoginLimiter::wait(uint32_t client, std::chrono::milliseconds now) const
-{
-    for (const Entry &entry : entries_) {
-        if (entry.failures >= kFreeTries && entry.client == client && now - entry.last < kWait) {
-            return std::chrono::ceil<std::chrono::seconds>(kWait - (now - entry.last));
-        }
-    }
-    return {};
-}
-
-void LoginLimiter::failed(uint32_t client, std::chrono::milliseconds now)
-{
-    auto entry = std::ranges::find_if(entries_, [client](const Entry &e) {
-        return e.failures > 0 && e.client == client;
-    });
-    if (entry == entries_.end()) {
-        entry = std::ranges::min_element(entries_, {}, [](const Entry &e) {
-            return e.failures > 0 ? e.last.count() : -1;
-        });
-        *entry = {client, 0, {}};
-    }
-    entry->failures = std::min(entry->failures + 1, kFreeTries);
-    entry->last = now;
-}
-
-void LoginLimiter::succeeded(uint32_t client)
-{
-    for (Entry &entry : entries_) {
-        if (entry.client == client) {
-            entry = {};
-        }
-    }
 }
 
 }  // namespace web

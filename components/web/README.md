@@ -43,9 +43,6 @@ password. `GET` needs permission `004` (REST read) and `PATCH` needs `005`
 (REST write). Permission `000` includes both. `005` can replace the user list, so
 it amounts to full control.
 
-After 5 wrong passwords in a row, a client address gets one try every 30
-seconds (`429`). Command mode logins are not limited.
-
 The files in `www/` are public. Pages other than the portal send you to
 `/login`, which keeps the login in the browser until the tab closes. There is no
 encryption, so use it only on a trusted network.

@@ -1,6 +1,5 @@
 #include "api.hpp"
 
-#include <cstring>
 #include <memory>
 #include <optional>
 #include <string>
@@ -13,7 +12,6 @@
 #include "config_store.hpp"
 #include "esp_app_desc.h"
 #include "esp_timer.h"
-#include "lwip/sockets.h"
 #include "nexus.hpp"
 #include "network.hpp"
 #include "radio.hpp"
@@ -28,7 +26,6 @@ using Handler = esp_err_t (*)(httpd_req_t *);
 
 auth::Auth *g_users;
 nexus::ExecutionLock *g_lock;
-LoginLimiter g_limiter;     /* only the server's task uses it */
 
 /* Holds the execution lock, which Auth and writes need. */
 class Locked {
@@ -46,23 +43,6 @@ public:
 private:
     const bool held_;
 };
-
-uint32_t client_address(httpd_req_t *req)
-{
-    sockaddr_storage peer = {};
-    socklen_t len = sizeof(peer);
-    if (getpeername(httpd_req_to_sockfd(req), reinterpret_cast<sockaddr *>(&peer), &len) != 0) {
-        return 0;
-    }
-    if (peer.ss_family == AF_INET) {
-        return reinterpret_cast<sockaddr_in *>(&peer)->sin_addr.s_addr;
-    }
-    /* An IPv4 client on an IPv6 socket: the address is the last 4 bytes. */
-    uint32_t address = 0;
-    const auto *v6 = reinterpret_cast<sockaddr_in6 *>(&peer);
-    std::memcpy(&address, reinterpret_cast<const uint8_t *>(&v6->sin6_addr) + 12, 4);
-    return address;
-}
 
 /* Every API request passes through here. Sends the refusal and returns false
  * unless the request has a user's name and password, and that user has the
@@ -84,16 +64,6 @@ bool authorize(httpd_req_t *req, nexus::CommandId permission)
         return unauthorized();
     }
 
-    const uint32_t client = client_address(req);
-    const std::chrono::milliseconds now(esp_timer_get_time() / 1000);
-    if (const auto wait = g_limiter.wait(client, now); wait.count() > 0) {
-        const std::string seconds = std::to_string(wait.count());
-        httpd_resp_set_hdr(req, "Retry-After", seconds.c_str());
-        const std::string message = "Too many attempts. Try again in " + seconds + " seconds";
-        send_error(req, "429 Too Many Requests", message.c_str());
-        return false;
-    }
-
     std::optional<auth::UserId> user;
     bool allowed = false;
     bool busy = false;
@@ -110,10 +80,8 @@ bool authorize(httpd_req_t *req, nexus::CommandId permission)
         return false;
     }
     if (!user) {
-        g_limiter.failed(client, now);
         return unauthorized();
     }
-    g_limiter.succeeded(client);
     if (!allowed) {
         send_error(req, "403 Forbidden", "Your account is not allowed to do this");
         return false;

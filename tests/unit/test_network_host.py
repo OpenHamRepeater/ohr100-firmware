@@ -16,7 +16,7 @@ def test_connection_policy_and_dns_replies(tmp_path):
     build = subprocess.run(
         [compiler, "-std=c++23", "-Wall", "-Wextra", "-Werror", "-g",
          "-fsanitize=address,undefined",
-         "-I.", "-Iinclude", "-Ihost_test/stub",
+         "-I.", "-Iinclude", "-Ihost_test/stub", "-I../command_nexus/include",
          "host_test/test_policy.cpp", "policy.cpp", "dns_reply.cpp", "-o", str(binary)],
         cwd=NETWORK, capture_output=True, text=True)
     assert build.returncode == 0, build.stderr
