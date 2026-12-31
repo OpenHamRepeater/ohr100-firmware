@@ -18,6 +18,7 @@
     extern const char symbol##_end[] asm("_binary_" #symbol "_end")
 
 WEB_FILE(index_html);
+WEB_FILE(login_html);
 WEB_FILE(portal_html);
 WEB_FILE(wifi_html);
 WEB_FILE(settings_html);
@@ -38,6 +39,7 @@ struct File {
 #define HTML "text/html; charset=utf-8"
 const File kFiles[] = {
     {"/", HTML, index_html_start, index_html_end},
+    {"/login", HTML, login_html_start, login_html_end},
     {"/portal", HTML, portal_html_start, portal_html_end},
     {"/wifi", HTML, wifi_html_start, wifi_html_end},
     {"/settings", HTML, settings_html_start, settings_html_end},
@@ -122,7 +124,7 @@ esp_err_t file_handler(httpd_req_t *req)
 
 }  // namespace
 
-esp_err_t start()
+esp_err_t start(auth::Auth &users, nexus::ExecutionLock &lock)
 {
     httpd_handle_t server = nullptr;
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
@@ -132,7 +134,7 @@ esp_err_t start()
 
     esp_err_t err = httpd_start(&server, &config);
     if (err == ESP_OK) {
-        err = register_api(server);
+        err = register_api(server, users, lock);
     }
     if (err == ESP_OK) {
         /* Last, so it only gets what the API did not match. */

@@ -39,7 +39,6 @@ public:
 private:
     void line_done();
     void import_line();
-    void run_cli(const std::function<std::string()> &work);
     void print(std::string_view text) { write_(text); }
 
     nexus::Nexus &nexus_;

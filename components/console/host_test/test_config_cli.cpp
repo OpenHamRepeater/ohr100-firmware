@@ -60,8 +60,12 @@ struct NoLock final : ExecutionLock {
     void unlock() override {}
 };
 
-struct DenyAll2 final : Authorizer {
-    bool may_run(InterfaceId, CommandId) override { return false; }
+struct Granted final : Authorizer {
+    bool write = true;
+    bool may_run(InterfaceId, CommandId id) override
+    {
+        return id == permission::kCliRead || (write && id == permission::kCliWrite);
+    }
 };
 
 int main()
@@ -69,7 +73,7 @@ int main()
     CommandRegistry registry;
     CHECK(console::register_cli_commands(registry));
     NoLock lock;
-    DenyAll2 auth;
+    Granted auth;
     Nexus uart(kUartInterface, registry, lock, auth);
     const auto run = [&](std::string_view line) { return uart.submit_cli(line); };
 
@@ -87,6 +91,13 @@ int main()
     }
     CHECK(run("config").message == run("config help").message);
     CHECK(run("config help").message.find("config import\n") != std::string::npos);
+
+    auth.write = false;
+    CHECK(run("config get wifi.channel").ok() && run("config export").ok());
+    CHECK(run("config help").ok());
+    for (const char *write : {"config set wifi.channel 1", "config reset wifi.channel"}) {
+        CHECK(run(write).errorCode == static_cast<uint8_t>(ErrorCode::NotAuthorized));
+    }
 
     console::ConfigImport import;
     CHECK(import.import_json("{}") == "OK imported\n");

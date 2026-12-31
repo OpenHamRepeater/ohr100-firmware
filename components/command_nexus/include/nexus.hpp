@@ -26,8 +26,12 @@ public:
     CommandResult submit(std::string_view input);
 
     /* Run a CLI line under the shared lock. Registered textual prefixes are
-     * matched longest-first. CLI commands have no permission check. */
+     * matched longest-first, and need the permission they registered with. */
     CommandResult submit_cli(std::string_view input);
+
+    /* run_locked(), but only with the permission. */
+    CommandResult run_permitted(CommandId permission,
+                                const std::function<CommandResult()> &work);
 
     /* Run other work that must not overlap commands, such as CLI mode's.
      * Returns BUSY, without running it, on the same timeout. */

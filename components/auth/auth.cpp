@@ -110,10 +110,40 @@ std::string Auth::user_name(UserId id)
     return user ? user->name : std::string();
 }
 
+std::optional<UserId> Auth::verify(std::string_view name, std::string_view password)
+{
+    refresh();
+    const auto standard = standard_name(name);
+    if (!standard || standard->empty()) {
+        return std::nullopt;
+    }
+    // TODO move hash outside of loop so we are not hashing for each user
+    for (const auto &[id, user] : data_.users) {
+        if (user.name == *standard && !user.password_hash.empty() &&
+            hasher_.matches(password, user.password_hash)) {
+            return id;
+        }
+    }
+    return std::nullopt;
+}
+
+bool Auth::has_permission(UserId id, nexus::CommandId command)
+{
+    refresh();
+    return allowed(id, command) || allowed(kNobody, command);
+}
+
+bool Auth::name_taken(const Data &data, std::string_view name)
+{
+    return !name.empty() && std::ranges::any_of(data.users, [name](const auto &entry) {
+        return entry.second.name == name;
+    });
+}
+
 bool Auth::create_user(UserId id, std::string_view name)
 {
     const auto standard = standard_name(name);
-    if (id > kMaxUserId || !standard || user_exists(id)) {
+    if (id > kMaxUserId || !standard || user_exists(id) || name_taken(data_, *standard)) {
         return false;
     }
     Data next = data_;

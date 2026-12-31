@@ -1,4 +1,5 @@
 """Build the test firmware and drive it in QEMU: serial console, HTTP and DNS."""
+import base64
 import http.client
 import json
 import os
@@ -211,7 +212,7 @@ class Device:
         assert reply.startswith("OK"), reply
         self._cli = True
 
-    def command(self, line: str) -> str:
+    def command(self, line: str, retry: bool = True) -> str:
         """Run a CLI mode command and return what it printed, without log lines."""
         self._enter_cli()
         self._syncs += 1
@@ -225,13 +226,21 @@ class Device:
         # Drop the console's echo of what was typed.
         for typed in line.split("\n"):
             output = output.replace(typed + "\n", "", 1)
-        return output.strip()
+        output = output.strip()
+        if output.startswith("ERR 3 ") and retry:     # the login timed out
+            self.command_mode()
+            return self.command(line, retry=False)
+        return output
 
     # --- network ---
 
-    def http(self, method, path, body=None, headers=None, host=DEVICE_IP) -> Response:
+    def http(self, method, path, body=None, headers=None, host=DEVICE_IP,
+             auth=True) -> Response:
         """An HTTP request. body may be bytes, str, or a dict sent as JSON."""
         headers = dict(headers or {})
+        if auth:
+            login = base64.b64encode(f"ADMIN:{self.admin_password}".encode()).decode()
+            headers.setdefault("Authorization", f"Basic {login}")
         if isinstance(body, dict):
             body = json.dumps(body)
             headers.setdefault("Content-Type", "application/json")

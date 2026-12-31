@@ -113,8 +113,9 @@ bool register_cli_commands(nexus::CommandRegistry &registry)
 {
     bool ok = true;
     const auto add = [&](std::string prefix, nexus::CliCommandHandler handler,
-                         std::string usage) {
-        ok &= registry.add_cli(std::move(prefix), std::move(handler), {std::move(usage)}) ==
+                         std::string usage, std::optional<nexus::CommandId> permission) {
+        ok &= registry.add_cli(std::move(prefix), std::move(handler), {std::move(usage)},
+                               permission) ==
               nexus::CliRegisterError::None;
     };
 
@@ -124,11 +125,12 @@ bool register_cli_commands(nexus::CommandRegistry &registry)
             return unknown();
         }
         return CommandResult::success(registry.cli_help("config"));
-    }, "config help");
-    add("config get", get_setting, "config get <name>");
-    add("config set", set_setting, "config set <name> <value>");
-    add("config reset", reset_setting, "config reset <name>");
-    add("config export", export_settings, "config export [module]");
+    }, "config help", std::nullopt);
+    using namespace nexus::permission;
+    add("config get", get_setting, "config get <name>", kCliRead);
+    add("config set", set_setting, "config set <name> <value>", kCliWrite);
+    add("config reset", reset_setting, "config reset <name>", kCliWrite);
+    add("config export", export_settings, "config export [module]", kCliRead);
     /* Session handles these, as they change its state. */
     registry.add_cli_usage({"config import", "exit"});
     return ok;

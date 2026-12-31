@@ -50,7 +50,6 @@ int main()
     const auto cli = [&](std::string_view line) {
         return uart.submit_cli(line);
     };
-    };
     registry.add_cli("wifi get ", [](InterfaceId, std::string_view) {
         return CommandResult::success();
     }, {"wifi get <setting>"});

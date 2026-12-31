@@ -54,9 +54,24 @@ CommandResult Nexus::submit_cli(std::string_view input)
     const std::lock_guard guard(lock_, std::adopt_lock);
 
     if (const auto match = registry_.find_cli(input)) {
+        const auto needed = match->command->permission;
+        if (needed && !authorizer_.may_run(id_, *needed)) {
+            return CommandResult::failure(ErrorCode::NotAuthorized, "Not authorized");
+        }
         return match->command->handler(id_, match->arguments);
     }
     return CommandResult::failure(ErrorCode::UnknownCommand, "Unknown command, type help");
+}
+
+CommandResult Nexus::run_permitted(CommandId permission,
+                                   const std::function<CommandResult()> &work)
+{
+    return run_locked([&] {
+        if (!authorizer_.may_run(id_, permission)) {
+            return CommandResult::failure(ErrorCode::NotAuthorized, "Not authorized");
+        }
+        return work();
+    });
 }
 
 CommandResult Nexus::run_locked(const std::function<CommandResult()> &work)

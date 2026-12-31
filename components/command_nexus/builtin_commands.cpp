@@ -49,7 +49,8 @@ bool register_builtin_commands(CommandRegistry &registry, EnterCli enter_cli)
                   }
                   return CommandResult::success(std::move(help));
               },
-              {"help [command]"}) == CliRegisterError::None;
+              // TODO create a AllAllowed alias for std::nullopt and use it here
+              {"help [command]"}, std::nullopt) == CliRegisterError::None;
     return ok;
 }
 

@@ -262,13 +262,15 @@ CommandResult ls_command(nexus::InterfaceId, std::string_view args)
 bool register_cli_commands(nexus::CommandRegistry &registry)
 {
     bool ok = true;
-    ok &= registry.add_cli("mount", mount_command, {"mount"}) ==
+    /* Mounting changes the system, so it needs write; listing only reads. */
+    using namespace nexus::permission;
+    ok &= registry.add_cli("mount", mount_command, {"mount"}, kCliWrite) ==
           nexus::CliRegisterError::None;
-    ok &= registry.add_cli("umount", umount_command, {"umount"}) ==
+    ok &= registry.add_cli("umount", umount_command, {"umount"}, kCliWrite) ==
           nexus::CliRegisterError::None;
-    ok &= registry.add_cli("lsblk", lsblk_command, {"lsblk [--json]"}) ==
+    ok &= registry.add_cli("lsblk", lsblk_command, {"lsblk [--json]"}, kCliRead) ==
           nexus::CliRegisterError::None;
-    ok &= registry.add_cli("ls", ls_command, {"ls [path] [--tree | --json]"}) ==
+    ok &= registry.add_cli("ls", ls_command, {"ls [path] [--tree | --json]"}, kCliRead) ==
           nexus::CliRegisterError::None;
     return ok;
 }

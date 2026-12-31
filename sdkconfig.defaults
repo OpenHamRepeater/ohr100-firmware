@@ -52,7 +52,7 @@ CONFIG_ESP_COREDUMP_CHECK_BOOT=y
 CONFIG_LWIP_MAX_SOCKETS=22
 
 # TMP until the devcontainer is fixed to include the needed python packages
-CONFIG_WEB_MINIFY=n
+# CONFIG_WEB_MINIFY=n
 
 # Debugging during development. These can probably be removed for prod
 CONFIG_HTTPD_LOG_PURGE_DATA=y

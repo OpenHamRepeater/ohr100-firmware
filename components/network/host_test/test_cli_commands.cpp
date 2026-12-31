@@ -72,8 +72,8 @@ struct TestLock final : nexus::ExecutionLock {
     void unlock() override { mutex.unlock(); }
 };
 
-struct DenyAll final : nexus::Authorizer {
-    bool may_run(nexus::InterfaceId, nexus::CommandId) override { return false; }
+struct AllowAll final : nexus::Authorizer {
+    bool may_run(nexus::InterfaceId, nexus::CommandId) override { return true; }
 };
 }  // namespace
 
@@ -84,7 +84,7 @@ int main()
         return 1;
     }
     TestLock lock;
-    DenyAll authorizer;  // CLI commands retain the legacy no-permission behavior.
+    AllowAll authorizer;
     nexus::Nexus nexus(4, registry, lock, authorizer);
     const auto run = [&](std::string_view line) {
         return nexus.submit_cli(line);

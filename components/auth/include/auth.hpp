@@ -116,6 +116,11 @@ public:
     bool set_password(UserId id, std::string_view digits);      /* not nobody */
     bool grant_command(UserId id, nexus::CommandId command);
     bool revoke_command(UserId id, nexus::CommandId command);
+    /* The user with this name (any case) and password. Starts no session. */
+    std::optional<UserId> verify(std::string_view name, std::string_view password);
+    /* Whether the user, or nobody, has the permission. */
+    bool has_permission(UserId id, nexus::CommandId command);
+
     bool user_exists(UserId id);
     /* Empty if the user has no name or does not exist. */
     std::string user_name(UserId id);
@@ -150,6 +155,8 @@ private:
     };
 
     static Data factory_data(std::string admin_hash);
+    /* Names that are not empty must be unique, as people log in with them. */
+    static bool name_taken(const Data &data, std::string_view name);
     /* Pick up saved data that something else changed, such as an import. All
      * sessions then end. */
     void refresh();

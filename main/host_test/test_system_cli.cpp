@@ -102,10 +102,10 @@ struct TestLock final : nexus::ExecutionLock {
     }
 };
 
-struct DenyAll final : nexus::Authorizer {
-    bool may_run(nexus::InterfaceId, nexus::CommandId) override
+struct ReadOnly final : nexus::Authorizer {
+    bool may_run(nexus::InterfaceId, nexus::CommandId id) override
     {
-        return false;
+        return id == nexus::permission::kCliRead;
     }
 };
 
@@ -119,7 +119,7 @@ int main()
     }
 
     TestLock lock;
-    DenyAll authorizer;
+    ReadOnly authorizer;
     nexus::Nexus cli(4, registry, lock, authorizer);
     const auto run = [&](std::string_view command) {
         return cli.submit_cli(command);

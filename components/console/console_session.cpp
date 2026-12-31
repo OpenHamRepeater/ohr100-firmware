@@ -45,17 +45,6 @@ void Session::feed(std::string_view bytes)
     }
 }
 
-void Session::run_cli(const std::function<std::string()> &work)
-{
-    const nexus::CommandResult result =
-        nexus_.run_locked([&] { return nexus::CommandResult::success(work()); });
-    if (result.ok()) {
-        print(result.message);
-    } else {
-        print("ERR " + std::to_string(result.errorCode) + " " + result.message + "\n");
-    }
-}
-
 /* The line without its comment: ';' and everything after it, also trims trailing whitespace */
 static std::string_view without_comment(std::string_view line)
 {
@@ -91,6 +80,13 @@ void Session::line_done()
         cli_ = false;
         print("OK command mode\n");
     } else if (line_ == "config import") {
+        /* Refuse before the paste, and check again when it ends. */
+        const nexus::CommandResult allowed = nexus_.run_permitted(
+            nexus::permission::kCliWrite, [] { return nexus::CommandResult::success(); });
+        if (!allowed.ok()) {
+            print("ERR " + std::to_string(allowed.errorCode) + " " + allowed.message + "\n");
+            return;
+        }
         importing_ = true;
         json_.clear();
         json_fits_ = true;
@@ -127,7 +123,11 @@ void Session::import_line()
     } else if (!json_fits_) {
         print("ERR input too long\n");
     } else {
-        run_cli([this] { return backend_.import_json(json_); });
+        const nexus::CommandResult result = nexus_.run_permitted(
+            nexus::permission::kCliWrite,
+            [this] { return nexus::CommandResult::success(backend_.import_json(json_)); });
+        print(result.ok() ? result.message
+                          : "ERR " + std::to_string(result.errorCode) + " " + result.message + "\n");
     }
     std::string().swap(json_);
 }

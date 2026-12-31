@@ -44,6 +44,9 @@ std::expected<std::vector<uint8_t>, std::string> Auth::import_users(
         if (!name) {
             return wrong("needs a name of up to 32 letters and digits");
         }
+        if (name_taken(data, *name)) {
+            return wrong("has the same name as another user");
+        }
         user.name = *name;
         if (!record.password.empty()) {
             if (record.password.find_first_not_of('0') == std::string::npos) {

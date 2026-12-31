@@ -128,6 +128,15 @@ static void test_session()
     t.type(long_line + long_line + long_line);
     CHECK(t.type("END\n") == "ERR input too long\n");
 
+    struct NoWrite final : Authorizer {
+        bool may_run(InterfaceId, CommandId) override { return false; }
+    } no_write;
+    Terminal denied(registry, no_write);
+    denied.cli = true;
+    CHECK(denied.type("config import\n").starts_with("ERR 3 "));
+    CHECK(denied.type("wifi set x\n").starts_with("ERR 3 "));
+    CHECK(denied.type("exit\n") == "OK command mode\n");
+
     CHECK(t.type("exit\n") == "OK command mode\n" && !t.cli);
     CHECK(t.type("100\n") == "OK hi\n");
 

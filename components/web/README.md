@@ -20,7 +20,7 @@ python -m pip install -r components/web/requirements.txt
 | Request | Does |
 |---|---|
 | `GET /api/v1/status` | version, uptime, access point and network state |
-| `GET /api/v1/config` | all settings, **including passwords** (no authentication yet) |
+| `GET /api/v1/config` | all settings, **including Wi-Fi passwords** |
 | `GET /api/v1/config/<module>` | one module's settings |
 | `PATCH /api/v1/config` | change settings; replies 204 |
 
@@ -29,14 +29,23 @@ A `PATCH` holds only what changes, `null` resets to the default, and nothing is
 saved if any part is invalid. It needs `Content-Type: application/json`.
 
 ```sh
-curl http://<address>/api/v1/config/wifi
-curl -X PATCH -H 'Content-Type: application/json' \
+curl -u ADMIN:123456 http://<address>/api/v1/config/wifi
+curl -u ADMIN:123456 -X PATCH -H 'Content-Type: application/json' \
      -d '{"format":1,"wifi":{"channel":11}}' http://<address>/api/v1/config
 ```
 
 Errors are `{"error": "<reason>"}` with a 4xx or 5xx status.
 
-## Authentication (not implemented)
+## Authentication
 
-Every API handler goes through `authorize()` in `api.cpp`; add HTTP basic auth
-there. Until then, do not store real passwords on the device.
+Every API request needs HTTP basic auth with a user's name (lowercase is converted to uppercase) and
+password. `GET` needs permission `004` (REST read) and `PATCH` needs `005`
+(REST write). Permission `000` includes both. `005` can replace the user list, so
+it amounts to full control.
+
+After 5 wrong passwords in a row, a client address gets one try every 30
+seconds (`429`). Command mode logins are not limited.
+
+The files in `www/` are public. Pages other than the portal send you to
+`/login`, which keeps the login in the browser until the tab closes. There is no
+encryption, so use it only on a trusted network.

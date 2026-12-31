@@ -84,7 +84,7 @@ extern "C" void app_main(void)
 
     ESP_ERROR_CHECK(storage::start());
     ESP_ERROR_CHECK(net::start());
-    ESP_ERROR_CHECK(web::start());
+    ESP_ERROR_CHECK(web::start(users, lock));
     ESP_ERROR_CHECK(console::start_uart(uart));
     ESP_ERROR_CHECK(console::start_telnet(registry, lock, users, [&users](nexus::InterfaceId id) {
         users.end_session(id);

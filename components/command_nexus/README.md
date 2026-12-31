@@ -41,8 +41,10 @@ under the same execution mutex, using the longest matching prefix. Duplicate
 or invalid prefixes fail registration. Prefixes may overlap intentionally so
 specific commands take precedence over general ones.
 
-CLI mode has no permission checks; command `111` itself is authorized in
-command mode.
+Entering CLI mode needs permission `111`. In it, commands that read need `002`
+(CLI read) and commands that change things need `003` (CLI write); `000` includes
+both. `help` and `exit` need neither. The login's idle timeout still applies, so
+after it, `exit` and log in again.
 
 Each prefix registers its usage lines with its handler, and `help` lists them
 all. `help wifi` lists those starting with `wifi`. Commands the console session

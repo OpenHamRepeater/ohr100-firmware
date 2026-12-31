@@ -2,7 +2,11 @@ idf_component_register(
     SRCS
         "server.cpp"
         "api.cpp"
+        "auth_check.cpp"
     INCLUDE_DIRS "include"
+    REQUIRES
+        auth
+        command_nexus
     PRIV_INCLUDE_DIRS "."
     PRIV_REQUIRES
         cjson
@@ -21,6 +25,7 @@ idf_component_register(
 set(web_files
     app.js
     index.html
+    login.html
     portal.html
     settings.html
     style.css

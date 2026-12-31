@@ -40,6 +40,7 @@ using CliCommandHandler =
 struct CliCommand {
     CliCommandHandler handler;
     std::vector<std::string> usage;  /* one line per form, starting with the command */
+    std::optional<CommandId> permission;  /* empty: anyone may run it */
 };
 
 struct CliCommandMatch {
@@ -61,9 +62,11 @@ public:
     /* Registers a CLI prefix. Prefixes may overlap: find_cli selects the
      * longest match, so a specific command takes precedence over a general
      * one. Empty prefixes and line terminators are invalid. usage is what
-     * help shows for this handler. */
+     * help shows for this handler. Running it needs permission, or nothing if
+     * that is empty. */
     CliRegisterError add_cli(std::string prefix, CliCommandHandler handler,
-                             std::vector<std::string> usage = {});
+                             std::vector<std::string> usage = {},
+                             std::optional<CommandId> permission = permission::kCliWrite);
 
     /* Usage lines for CLI commands handled without a registered prefix. */
     void add_cli_usage(std::vector<std::string> usage);

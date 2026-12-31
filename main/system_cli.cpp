@@ -215,9 +215,11 @@ CommandResult ota_status_command(nexus::InterfaceId, std::string_view args)
 bool register_commands(nexus::CommandRegistry &registry)
 {
     bool ok = true;
-    ok &= registry.add_cli("ps", ps_command, {"ps [--json]"}) == nexus::CliRegisterError::None;
+    ok &= registry.add_cli("ps", ps_command, {"ps [--json]"},
+                           nexus::permission::kCliRead) == nexus::CliRegisterError::None;
     ok &= registry.add_cli("ota status", ota_status_command,
-                           {"ota status [--json]"}) == nexus::CliRegisterError::None;
+                           {"ota status [--json]"},
+                           nexus::permission::kCliRead) == nexus::CliRegisterError::None;
     return ok;
 }
 

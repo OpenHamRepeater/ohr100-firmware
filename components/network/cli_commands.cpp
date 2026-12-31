@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <string>
+#include <optional>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -172,8 +173,10 @@ bool register_cli_commands(nexus::CommandRegistry &registry)
 {
     bool ok = true;
     const auto add = [&](std::string prefix, nexus::CliCommandHandler handler,
-                         std::vector<std::string> usage = {}) {
-        ok &= registry.add_cli(std::move(prefix), std::move(handler), std::move(usage)) ==
+                         std::vector<std::string> usage,
+                         std::optional<nexus::CommandId> permission) {
+        ok &= registry.add_cli(std::move(prefix), std::move(handler), std::move(usage),
+                               permission) ==
               nexus::CliRegisterError::None;
     };
 
@@ -185,11 +188,12 @@ bool register_cli_commands(nexus::CommandRegistry &registry)
             return invalid("Unknown Wi-Fi command; type wifi help");
         }
         return CommandResult::success(registry.cli_help("wifi"));
-    }, {"wifi help"});
-    add("wifi status", status_command, {"wifi status [--json]"});
-    add("wifi get ", get_setting, {"wifi get <setting|all>"});
-    add("wifi set ", set_setting, {"wifi set <setting> <value>"});
-    add("wifi reset ", reset_setting, {"wifi reset <setting>"});
+    }, {"wifi help"}, std::nullopt);
+    using namespace nexus::permission;
+    add("wifi status", status_command, {"wifi status [--json]"}, kCliRead);
+    add("wifi get ", get_setting, {"wifi get <setting|all>"}, kCliRead);
+    add("wifi set ", set_setting, {"wifi set <setting> <value>"}, kCliWrite);
+    add("wifi reset ", reset_setting, {"wifi reset <setting>"}, kCliWrite);
     /* The settings get, set and reset accept. */
     std::string settings = "wifi settings:";
     for (const WifiSetting &setting : kWifiSettings) {

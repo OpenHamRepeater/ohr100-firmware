@@ -9,8 +9,35 @@ using namespace std::chrono_literals;
 static int failures;
 #define CHECK(x) do { if (!(x)) { std::printf("FAIL line %d: %s\n", __LINE__, #x); failures++; } } while (0)
 
+static void test_login_by_name()
+{
+    FakeHasher hasher;
+    struct Memory final : AuthStorage {
+        std::vector<uint8_t> data;
+        std::vector<uint8_t> load() override { return data; }
+        bool save(const std::vector<uint8_t> &next) override { data = next; return true; }
+        std::chrono::seconds load_timeout(nexus::InterfaceId) override { return {}; }
+        bool save_timeout(nexus::InterfaceId, std::chrono::seconds) override { return true; }
+    } storage;
+    Auth auth(hasher, [] { return std::chrono::milliseconds(0); }, storage);
+    CHECK(auth.verify("admin", "123456") == kAdmin);
+    CHECK(!auth.verify("admin", "999999"));
+    CHECK(!auth.verify("", "123456") && !auth.verify("nobody", ""));
+    CHECK(!auth.create_user(2, "Admin"));
+    CHECK(auth.create_user(2) && auth.create_user(3));    /* unnamed may repeat */
+    CHECK(auth.create_user(4, "op") && auth.set_password(4, "4444"));
+    CHECK(auth.verify("Op", "4444") == 4);
+    CHECK(!auth.has_permission(4, nexus::permission::kRestRead));
+    CHECK(auth.grant_command(4, nexus::permission::kRestRead));
+    CHECK(auth.has_permission(4, nexus::permission::kRestRead));
+    CHECK(!auth.has_permission(4, nexus::permission::kRestWrite));
+    CHECK(auth.has_permission(kAdmin, nexus::permission::kRestWrite));
+    CHECK(!Auth::import_users({{0, "nobody"}, {1, "admin", "123456"}, {2, "ADMIN"}}, hasher));
+}
+
 int main()
 {
+    test_login_by_name();
     FakeHasher hasher;
     std::chrono::milliseconds now{0};
     MemoryStorage storage;

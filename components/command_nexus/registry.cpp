@@ -24,7 +24,8 @@ const Command *CommandRegistry::find(CommandId id) const
 }
 
 CliRegisterError CommandRegistry::add_cli(std::string prefix, CliCommandHandler handler,
-                                          std::vector<std::string> usage)
+                                          std::vector<std::string> usage,
+                                          std::optional<CommandId> permission)
 {
     if (prefix.empty() || prefix.find_first_of("\r\n") != std::string::npos) {
         return CliRegisterError::InvalidPrefix;
@@ -34,7 +35,8 @@ CliRegisterError CommandRegistry::add_cli(std::string prefix, CliCommandHandler 
     }
     return cli_commands_
                    .try_emplace(std::move(prefix),
-                                CliCommand{std::move(handler), std::move(usage)})
+                                CliCommand{std::move(handler), std::move(usage),
+                                           permission})
                    .second
                ? CliRegisterError::None
                : CliRegisterError::Duplicate;

@@ -10,8 +10,11 @@ Sessions are not saved. Saved data is limited to 4000 bytes.
 - A logged in user also has whatever `nobody` is allowed.
 - Everyone may always log in and out, whatever the permission lists say.
 - Permission `000` means every command; `001` allows targeting other interfaces.
+- `002` and `003` are CLI read and write; `004` and `005` are REST API read and
+  write.
+- Names that are not empty are unique. The web UI logs in by name.
 - Sessions end after 30 idle seconds by default.
-- There is no lockout after bad passwords yet.
+- Only the web API limits repeated bad passwords.
 
 `register_commands()` adds login, logout and user management. Their numbers,
 in `auth_commands.hpp`, are provisional. Setting idle timeout `000` means never. The idle timeout commands

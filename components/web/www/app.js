@@ -3,11 +3,31 @@
 const byId = (id) => document.getElementById(id);
 const say = (text) => { byId("message").textContent = text; };
 
+/* The Authorization header, kept until the tab closes. */
+const AUTH_KEY = "authorization";
+
+/* Pages to return to after logging in. Nothing else, so a link cannot use the
+ * login page to send someone to another site. */
+const PRIVATE_PATHS = ["/", "/wifi", "/settings"];
+
+function toLogin() {
+  location.replace("/login?next=" + encodeURIComponent(location.pathname));
+}
+
 /* Call the REST API. Resolves to the reply, or throws with a readable message. */
-async function api(path, options) {
-  const response = await fetch("/api/v1" + path, options);
+async function api(path, options = {}) {
+  const response = await fetch("/api/v1" + path, {
+    ...options,
+    /* Stops the browser showing its own password box. */
+    credentials: "omit",
+    headers: { ...options.headers, Authorization: sessionStorage.getItem(AUTH_KEY) ?? "" },
+  });
   const reply = response.status === 204 ? null : await response.json().catch(() => null);
   if (!response.ok) {
+    if (response.status === 401 && document.body.dataset.page !== "login") {
+      sessionStorage.removeItem(AUTH_KEY);
+      toLogin();
+    }
     throw new Error(reply?.error ?? "Request failed (" + response.status + ")");
   }
   return reply;
@@ -31,6 +51,28 @@ function onSubmit(form, action) {
 }
 
 const pages = {
+  async login() {
+    const form = byId("login");
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      say("Logging in...");
+      const { username, password } = form.elements;
+      /* Both are plain ASCII if they can be right at all. */
+      const text = username.value.trim().toUpperCase() + ":" + password.value;
+      const bytes = String.fromCharCode(...new TextEncoder().encode(text));
+      sessionStorage.setItem(AUTH_KEY, "Basic " + btoa(bytes));
+      api("/status")
+        .then(() => {
+          const next = new URLSearchParams(location.search).get("next");
+          location.replace(PRIVATE_PATHS.includes(next) ? next : "/");
+        })
+        .catch((error) => {
+          sessionStorage.removeItem(AUTH_KEY);
+          say(error.message);
+        });
+    });
+  },
+
   async home() {
     const status = await api("/status");
     byId("name").textContent = status.ap.ssid;
@@ -126,4 +168,13 @@ const pages = {
   },
 };
 
-pages[document.body.dataset.page]().catch((error) => say(error.message));
+const page = document.body.dataset.page;
+if (page !== "login" && page !== "portal" && !sessionStorage.getItem(AUTH_KEY)) {
+  toLogin();
+} else {
+  byId("logout")?.addEventListener("click", () => {
+    sessionStorage.removeItem(AUTH_KEY);
+    location.replace("/login");
+  });
+  pages[page]().catch((error) => say(error.message));
+}

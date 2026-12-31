@@ -23,3 +23,7 @@ cli,111,Switch text interface to CLI mode,-,-,"Switches the text-based interface
 status,100,Healthcheck,-,-,"Returns ""Controller Active"" to show that the controller is working and accepting commands",-,-
 mock,000,Allow All,-,-,Used for permissions. Allows user with permission to run this "command" to run all commands. e.g. Admin permission.,-,-
 mock,001,Allow Modifying other interfaces,-,-,"Used for permissions. Also required to run a command that interacts with an interface other than the one it came in on.",-,-
+mock,002,CLI read,-,-,Used for permissions.,-,-
+mock,003,CLI write,-,-,Used for permissions.,-,-
+mock,004,REST API read,-,-,Used for permissions.,-,-
+mock,005,REST API write,-,-,Used for permissions.,-,-
