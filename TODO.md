@@ -22,17 +22,6 @@ The error message for an unknown command should include information pointing the
 - debug log-to-udp [ip_or_hostname] [port]
   - begin sending log lines as UDP packets to the specified IP/hostname and port. Omitting the IP and/or port disables logging to UDP
 
-### storage
-
-these should be a part of the storage component, but ideally they would not need a "storage" prefix
-
-- lsblk
-  - shows connected SD card (if present) and free/used/total space on it
-  - shows NVS used/free space
-- ls [path]
-  - shows a list of files/directories in the current directory (no path means start in the root of the SD card)
-  - this should show the file/directory name and for files, show the file size
-
 ### Network related
 
 - wifi status
@@ -45,15 +34,25 @@ these should be a part of the storage component, but ideally they would not need
 - wifi set ssid
 - wifi set password
 - wifi set power
-- network status
+- `network status`
   - connection mode (ethernet or wifi)
   - IP address
   - DNS server
   - NTP server
-- time status
+- `time status`
   - current time
   - last NTP sync
 
+
+## Time
+
+- functionality to set a schedule on which to run a macro
+  - needs to have enough flexibility for scheduling at a time every day, on specific days, on the Nth wednesday of the month
+  - cron syntax could handle all this complexity, but might be hard to parse and hard user experience
+- optional sync to a configured NTP server
+- will need a battery backed RTC chip/module
+  - preferably something with a rechargeable battery so it hopefully never needs to be replaced
+- should have option for clock readouts (e.g. `the time is now 8 P M`)
 
 ## Networking
 

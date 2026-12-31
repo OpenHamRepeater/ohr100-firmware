@@ -3,7 +3,6 @@ cmake-build*
 [Bb]uild
 
 managed_components
-
 dependencies.lock
 
 sdkconfig
@@ -11,5 +10,7 @@ sdkconfig.old
 
 # build dir for tests
 build-test
+# auto created when running VSCode tests, not used in this project
+unity-app/
 
 __pycache__/

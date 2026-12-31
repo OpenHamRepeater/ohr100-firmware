@@ -12,7 +12,7 @@
 		"--device-cgroup-rule=c 166:* rmw"
 	],
 	"mounts": [
-		"source=/dev,target=/dev,type=bind"
+		"source=/dev,target=/dev,type=bind,bind-propagation=rslave"
 	],
 	"customizations": {
 		"vscode": {
