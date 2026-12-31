@@ -1,11 +1,14 @@
 #include "config_cli.hpp"
 
 #include <optional>
+#include <string>
+#include <vector>
 
 #include "cli_output.hpp"
 #include "config_store.hpp"
 #include "console.hpp"
 #include "esp_err.h"
+#include "storage.hpp"
 
 namespace console {
 namespace {
@@ -107,6 +110,53 @@ CommandResult export_settings(nexus::InterfaceId, std::string_view args)
                 : invalid("unknown module or out of memory");
 }
 
+const char *file_error(esp_err_t err)
+{
+    switch (err) {
+    case ESP_ERR_INVALID_STATE: return "SD card is not mounted";
+    case ESP_ERR_NOT_FOUND: return "File not found";
+    case ESP_ERR_INVALID_ARG: return "Invalid path";
+    case ESP_ERR_NO_MEM: return "Out of memory";
+    default: return "Cannot access file";
+    }
+}
+
+/* The path is everything after the command, spaces included. */
+CommandResult save_config(nexus::InterfaceId, std::string_view args)
+{
+    if (!is_separated(args)) {
+        return unknown();
+    }
+    const std::string_view path = nexus::cli::trim(args);
+    if (path.empty()) {
+        return invalid("Usage: config save <path>");
+    }
+    const auto json = cfg::store().export_json(std::nullopt);
+    if (!json) {
+        return invalid(json.error().message);
+    }
+    const esp_err_t err = storage::write_file(path, json->data(), json->size());
+    return err == ESP_OK ? CommandResult::success("OK saved\n") : invalid(file_error(err));
+}
+
+CommandResult load_config(nexus::InterfaceId, std::string_view args)
+{
+    if (!is_separated(args)) {
+        return unknown();
+    }
+    const std::string_view path = nexus::cli::trim(args);
+    if (path.empty()) {
+        return invalid("Usage: config load <path>");
+    }
+    std::vector<uint8_t> data;
+    const esp_err_t err = storage::read_file(path, data);
+    if (err != ESP_OK) {
+        return invalid(file_error(err));
+    }
+    const auto result = cfg::store().import_json(std::string(data.begin(), data.end()));
+    return result ? CommandResult::success("OK loaded\n") : invalid(result.error().message);
+}
+
 }  // namespace
 
 bool register_cli_commands(nexus::CommandRegistry &registry)
@@ -131,6 +181,8 @@ bool register_cli_commands(nexus::CommandRegistry &registry)
     add("config set", set_setting, "config set <name> <value>", kCliWrite);
     add("config reset", reset_setting, "config reset <name>", kCliWrite);
     add("config export", export_settings, "config export [module]", kCliRead);
+    add("config save", save_config, "config save <path>", kCliWrite);
+    add("config load", load_config, "config load <path>", kCliWrite);
     /* Session handles these, as they change its state. */
     registry.add_cli_usage({"config import", "exit"});
     return ok;

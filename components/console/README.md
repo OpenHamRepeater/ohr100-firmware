@@ -17,6 +17,8 @@ In CLI mode:
 | `config set <name> <value>` | change a setting |
 | `config reset <name>` | return a setting to its default |
 | `config export [module]` | print settings as JSON |
+| `config save <path>` | write all settings as JSON to a file on the SD card |
+| `config load <path>` | import settings from a JSON file on the SD card |
 | `config import` | paste JSON, then `END` (or `CANCEL`) |
 
 `help` lists every CLI command. `help config` lists all these config commands

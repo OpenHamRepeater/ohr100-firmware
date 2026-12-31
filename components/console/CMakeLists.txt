@@ -10,5 +10,6 @@ idf_component_register(
     PRIV_REQUIRES
         config_store
         esp_driver_uart
+        storage
         lwip
 )

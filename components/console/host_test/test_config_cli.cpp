@@ -4,6 +4,7 @@
 
 #include "config_cli.hpp"
 #include "config_store.hpp"
+#include "storage.hpp"
 
 using namespace nexus;
 
@@ -52,6 +53,26 @@ Result<> Store::import_json(const std::string &)
 }
 }  // namespace cfg
 
+namespace storage {
+namespace {
+std::map<std::string, std::string, std::less<>> files;
+}
+esp_err_t write_file(std::string_view path, const void *data, size_t size)
+{
+    files[std::string(path)] = std::string(static_cast<const char *>(data), size);
+    return ESP_OK;
+}
+esp_err_t read_file(std::string_view path, std::vector<uint8_t> &out)
+{
+    const auto it = files.find(path);
+    if (it == files.end()) {
+        return ESP_ERR_NOT_FOUND;
+    }
+    out.assign(it->second.begin(), it->second.end());
+    return ESP_OK;
+}
+}  // namespace storage
+
 static int failures;
 #define CHECK(x) do { if (!(x)) { std::printf("FAIL line %d: %s\n", __LINE__, #x); failures++; } } while (0)
 
@@ -78,6 +99,11 @@ int main()
     const auto run = [&](std::string_view line) { return uart.submit_cli(line); };
 
     CHECK(run("config get wifi.channel").message == "OK 6\n");
+    CHECK(run("config save my cfg.json").ok());
+    CHECK(storage::files.at("my cfg.json") == "{all}");
+    CHECK(run("config load my cfg.json").message == "OK loaded\n");
+    CHECK(!run("config load missing.json").ok());
+    CHECK(!run("config save").ok() && !run("config load").ok());
     CHECK(run("config set wifi.ssid my home net").message == "OK\n");
     CHECK(run("config get wifi.ssid").message == "OK my home net\n");
     CHECK(run("config reset wifi.ssid").message == "OK\n");

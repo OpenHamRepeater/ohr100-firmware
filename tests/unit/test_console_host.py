@@ -35,7 +35,7 @@ def test_config_cli_commands(tmp_path):
         [compiler, "-std=c++23", "-Wall", "-Wextra", "-Werror", "-g",
          "-fsanitize=address,undefined", "-fno-exceptions",
          "-Ihost_test/stub", "-Iinclude", "-I../command_nexus/include",
-         "-I../config_store/include",
+         "-I../config_store/include", "-I../storage/include",
          "host_test/test_config_cli.cpp", "config_cli.cpp",
          "../command_nexus/nexus.cpp", "../command_nexus/parser.cpp",
          "../command_nexus/registry.cpp", "-o", str(binary)],
