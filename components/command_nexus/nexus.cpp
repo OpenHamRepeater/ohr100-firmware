@@ -73,6 +73,15 @@ void Nexus::keep_alive()
     authorizer_.keep_alive(id_);
 }
 
+bool Nexus::take_timeout()
+{
+    if (!lock_.try_lock_for(std::chrono::milliseconds(0))) {
+        return false;
+    }
+    const std::lock_guard guard(lock_, std::adopt_lock);
+    return authorizer_.take_timeout(id_);
+}
+
 CommandResult Nexus::run_permitted(CommandId permission,
                                    const std::function<CommandResult()> &work)
 {

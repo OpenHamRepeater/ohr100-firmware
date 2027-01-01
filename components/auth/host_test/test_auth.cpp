@@ -80,6 +80,17 @@ int main()
     now += 30s;
     a.keep_alive(4);
     CHECK(a.current_user(4) == kNobody);
+    /* The timeout is reported once, whether or not anything else saw it first. */
+    CHECK(a.take_timeout(4) && !a.take_timeout(4));
+    CHECK(a.login(4, kAdmin, "1234"));
+    now += 29s;
+    CHECK(!a.take_timeout(4) && a.current_user(4) == kAdmin);
+    now += 1s;
+    CHECK(a.take_timeout(4) && a.current_user(4) == kNobody);
+    CHECK(a.login(4, kAdmin, "1234"));
+    a.end_session(4);                   /* logging out is not a timeout */
+    now += 30s;
+    CHECK(!a.take_timeout(4));
     a.keep_alive(5);                    /* nobody logged in: nothing happens */
     CHECK(a.current_user(5) == kNobody);
 

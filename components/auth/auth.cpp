@@ -217,12 +217,14 @@ bool Auth::login(nexus::InterfaceId interface, UserId id, std::string_view passw
         return false;
     }
     sessions_[interface] = {id, clock_()};
+    timed_out_.erase(interface);
     return true;
 }
 
 void Auth::end_session(nexus::InterfaceId interface)
 {
     sessions_.erase(interface);
+    timed_out_.erase(interface);
 }
 
 UserId Auth::current_user(nexus::InterfaceId interface)
@@ -235,6 +237,7 @@ UserId Auth::current_user(nexus::InterfaceId interface)
     const auto timeout = idle_timeout(interface);
     if (timeout.count() != 0 && clock_() - it->second.last_active >= timeout) {
         sessions_.erase(it);
+        timed_out_.insert(interface);   /* for take_timeout() to report */
         return kNobody;
     }
     return it->second.user;
@@ -272,6 +275,24 @@ void Auth::keep_alive(nexus::InterfaceId source)
     if (timeout.count() == 0 || clock_() - it->second.last_active < timeout) {
         it->second.last_active = clock_();
     }
+}
+
+bool Auth::take_timeout(nexus::InterfaceId source)
+{
+    if (timed_out_.erase(source) != 0) {
+        return true;
+    }
+    /* Polled while idle, so no refresh(), which reads every user. */
+    const auto it = sessions_.find(source);
+    if (it == sessions_.end()) {
+        return false;
+    }
+    const auto timeout = idle_timeout(source);
+    if (timeout.count() == 0 || clock_() - it->second.last_active < timeout) {
+        return false;
+    }
+    sessions_.erase(it);
+    return true;
 }
 
 bool Auth::may_run(nexus::InterfaceId source, nexus::CommandId command)

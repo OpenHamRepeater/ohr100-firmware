@@ -34,11 +34,18 @@ public:
      * CLI mode. echo repeats what is typed, for terminals that do not. */
     Session(nexus::Nexus &nexus, bool &cli, ImportBackend &backend, Writer write, bool echo);
 
+    /* Print the first prompt. Call once the other end can see it. */
+    void start() { prompt(); }
     void feed(std::string_view bytes);
+    /* Call often while idle, to say when the login has timed out. */
+    void poll();
 
 private:
     /* True if c is part of a terminal escape sequence, such as an arrow key. */
     bool in_escape(char c);
+    /* "> " in command mode, "# " in CLI mode. */
+    void prompt() { print(cli_ ? "# " : "> "); }
+    void print_timeout();
     void line_done();
     void import_line();
     void print(std::string_view text) { write_(text); }

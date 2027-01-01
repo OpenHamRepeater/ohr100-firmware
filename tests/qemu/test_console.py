@@ -63,3 +63,21 @@ def test_active_cli_user_stays_logged_in(device):
 
 def test_arrow_keys_are_ignored(device):
     assert device.type("\x1b[A101 01 \x1b[D123456\x1bOB") == "OK Logged in as 01"
+
+
+def test_prompt_shows_the_mode(device):
+    mark = device.mark()
+    device._send("\n")
+    device.expect(r"> ", 5, mark)
+    device.type("101 01 123456")
+    device.type("111")
+    mark = device.mark()
+    device._send("\n")
+    device.expect(r"# ", 5, mark)
+
+
+def test_idle_timeout_is_announced(device):
+    assert device.type("101 01 123456").startswith("OK")
+    assert device.type("108 001").startswith("OK")          # 10 s
+    device.expect(r"Logged out: idle timeout\n> ", 15)      # without typing anything
+    assert device.type("100").startswith("ERR 3")

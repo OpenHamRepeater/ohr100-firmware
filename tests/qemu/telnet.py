@@ -3,12 +3,17 @@
 QEMU accepts the host side of a forwarded port whether or not the device is
 listening, then drops it, so "closed" is only known by reading.
 """
+import re
 import socket
 import time
 
 
 class Closed(Exception):
     pass
+
+
+# Prompts have no line ending, so they arrive in front of the next line.
+PROMPTS = re.compile(r"^(?:[>#] )+")
 
 
 class Telnet:
@@ -32,7 +37,7 @@ class Telnet:
                 raise Closed
             self._data += received
         line, self._data = self._data.split(b"\r\n", 1)
-        return line.decode(errors="replace")
+        return PROMPTS.sub("", line.decode(errors="replace"))
 
     def type(self, line: str, timeout: float = 10) -> str:
         """Send a line and return the first line of the reply."""

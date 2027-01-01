@@ -15,6 +15,9 @@ public:
     /* The interface's user did something that needs no permission check. A
      * login that has not timed out yet stays logged in from now. */
     virtual void keep_alive(InterfaceId) {}
+
+    /* True once after the interface's login has ended for being idle. */
+    virtual bool take_timeout(InterfaceId) { return false; }
 };
 
 /* Stands in until Auth exists, so nothing runs by accident. */

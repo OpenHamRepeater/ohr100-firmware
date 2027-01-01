@@ -140,6 +140,7 @@ public:
     bool may_run(nexus::InterfaceId source, nexus::CommandId command) override;
     /* Restarts the idle timer of a session that has not timed out. */
     void keep_alive(nexus::InterfaceId source) override;
+    bool take_timeout(nexus::InterfaceId source) override;
 
 private:
     struct User {
@@ -177,6 +178,7 @@ private:
     Data data_;
     std::vector<uint8_t> saved_;    /* what data_ came from */
     std::map<nexus::InterfaceId, Session> sessions_;
+    std::set<nexus::InterfaceId> timed_out_;
 };
 
 }  // namespace auth

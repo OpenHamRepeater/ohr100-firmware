@@ -25,6 +25,10 @@ void Session::feed(std::string_view bytes)
             if (cli_) {
                 nexus_.keep_alive();
             }
+            /* Say why before the command is refused. */
+            if (nexus_.take_timeout()) {
+                print_timeout();
+            }
             if (importing_) {
                 import_line();
             } else {
@@ -32,6 +36,9 @@ void Session::feed(std::string_view bytes)
             }
             line_.clear();
             line_fits_ = true;
+            if (!importing_) {
+                prompt();
+            }
         } else if (c == '\b' || c == 0x7f) {
             if (!line_.empty()) {
                 line_.pop_back();
@@ -46,6 +53,27 @@ void Session::feed(std::string_view bytes)
             }
         } else {
             line_fits_ = false;
+        }
+    }
+}
+
+void Session::print_timeout()
+{
+    print(cli_ ? "Logged out: idle timeout. Type exit, then log in again\n"
+               : "Logged out: idle timeout\n");
+}
+
+void Session::poll()
+{
+    if (!nexus_.take_timeout()) {
+        return;
+    }
+    print("\n");                /* leave the prompt's line */
+    print_timeout();
+    if (!importing_) {
+        prompt();
+        if (echo_) {
+            print(line_);       /* what was half typed */
         }
     }
 }

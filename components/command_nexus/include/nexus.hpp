@@ -40,6 +40,9 @@ public:
     /* Authorizer::keep_alive() for this interface. Skipped, without waiting, if busy. */
     void keep_alive();
 
+    /* Authorizer::take_timeout() for this interface. False if busy. */
+    bool take_timeout();
+
     InterfaceId id() const noexcept { return id_; }
 
 private:

@@ -25,10 +25,14 @@ void uart_task(void *argument)
         fflush(stdout);
     }, true);
 
+    session.start();
     while (true) {
         char c;
-        if (uart_read_bytes(kUart, &c, 1, portMAX_DELAY) == 1) {
+        // wait up to 1 second to get input, allows polling for session state while waiting on input
+        if (uart_read_bytes(kUart, &c, 1, pdMS_TO_TICKS(1000)) == 1) {
             session.feed({&c, 1});
+        } else {
+            session.poll();
         }
     }
 }

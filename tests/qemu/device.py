@@ -19,7 +19,9 @@ DEVICE_IP = "10.0.2.15"     # what QEMU's DHCP server hands out
 BOOT_TIMEOUT = 30
 
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
-LOG_LINE = re.compile(r"^[EWIDV] \(\d+\) .*\n", re.M)
+PROMPT = re.compile(r"^(?:[>#] )+", re.M)
+# Log messages and the simulated radio's, which may arrive at any time.
+LOG_LINE = re.compile(r"^(?:[EWIDV] \(\d+\) |FAKE_RADIO ).*\n", re.M)
 
 
 class SetupError(Exception):
@@ -221,9 +223,12 @@ class Device:
         marker = f"#sync{self._syncs}"      # unknown, so it prints an error
         since = self.mark()
         self._send(f"{line}\n{marker}\n")
-        self.expect(re.escape(marker) + r"\nERR 2 Unknown command[^\n]*\n", 10, since)
+        # Other tasks may log between the echoed marker and its reply.
+        self.expect(re.escape(marker) + r"\n(?:(?:[EWIDV] \(\d+\) |FAKE_RADIO ).*\n)*"
+                    r"ERR 2 Unknown command[^\n]*\n", 10, since)
         output = self.log[since:]
         output = output[:output.index(marker)]
+        output = PROMPT.sub("", output)
         output = LOG_LINE.sub("", output)
         # Drop the console's echo of what was typed.
         for typed in line.split("\n"):

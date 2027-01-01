@@ -3,6 +3,9 @@
 The text interfaces. UART (interface 4) and Telnet (5 and up) behave alike: each
 starts in command mode, and command `111` enters CLI mode until `exit`.
 
+The prompt is `> ` in command mode and `# ` in CLI mode. When an idle login times
+out, the interface says so straight away.
+
 A `;` and everything after it on a line is ignored, in both modes. So a value
 containing `;` cannot be set with `config set`; use `config import`, whose JSON is left
 as typed, or the web API.

@@ -1,5 +1,6 @@
 /* Runs on a PC. See tests/unit/test_console_host.py. */
 #include <cstdio>
+#include <utility>
 
 #include "console_session.hpp"
 
@@ -55,8 +56,19 @@ struct Terminal {
     {
         out.clear();
         session.feed(text);
+        return without_prompt();
+    }
+    /* Takes the prompt off the end of the output, into prompt. */
+    std::string without_prompt()
+    {
+        prompt.clear();
+        while (out.ends_with("> ") || out.ends_with("# ")) {
+            prompt = out.substr(out.size() - 2);
+            out.resize(out.size() - 2);     /* blank lines give several */
+        }
         return out;
     }
+    std::string prompt;
 };
 
 static void test_session()
@@ -197,6 +209,46 @@ static void test_arrow_keys_are_ignored()
     CHECK(terminal.type("show [A]\n") == "show [A]\n[ [A]]\n");
 }
 
+static void test_prompts_and_timeout_notice()
+{
+    struct Expiring final : Authorizer {
+        bool expired = false;
+        bool may_run(InterfaceId, CommandId) override { return true; }
+        bool take_timeout(InterfaceId) override { return std::exchange(expired, false); }
+    } auth;
+    CommandRegistry registry;
+    Terminal t(registry, auth, true);
+    t.session.start();
+    CHECK(t.out == "> ");
+    t.type("\r\n");
+    CHECK(t.prompt == "> ");             /* one for CR LF */
+    t.cli = true;
+    t.type("\n");
+    CHECK(t.prompt == "# ");
+    t.type("config import\n");
+    CHECK(t.prompt.empty());             /* none while pasting */
+    t.type("CANCEL\n");
+    CHECK(t.prompt == "# ");
+    t.type("exit\n");
+    CHECK(t.prompt == "> ");
+
+    t.out.clear();
+    t.session.poll();
+    CHECK(t.out.empty());
+    t.type("10");
+    auth.expired = true;
+    t.out.clear();
+    t.session.poll();
+    CHECK(t.out == "\nLogged out: idle timeout\n> 10");
+    t.out.clear();
+    t.session.poll();
+    CHECK(t.out.empty());               /* said once */
+
+    t.cli = true;
+    auth.expired = true;                /* not yet polled: said before the reply */
+    CHECK(t.type("\n").starts_with("\nLogged out: idle timeout. Type exit"));
+}
+
 static void test_telnet_filter()
 {
     TelnetFilter filter;
@@ -217,6 +269,7 @@ int main()
     test_session();
     test_cli_lines_keep_the_login();
     test_arrow_keys_are_ignored();
+    test_prompts_and_timeout_notice();
     test_telnet_filter();
     std::printf("%d failures\n", failures);
     return failures != 0;

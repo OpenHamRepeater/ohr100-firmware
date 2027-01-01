@@ -156,6 +156,7 @@ void accept_client(int listener, std::optional<Connection> &client, nexus::Nexus
     forget(nexus);
     client.emplace(fd, nexus, backend);
     client->write(std::string("OpenHamRouter v") + esp_app_get_description()->version + "\n");
+    client->session.start();
 }
 
 void serve(int slot, int port)
@@ -173,6 +174,9 @@ void serve(int slot, int port)
     std::optional<Connection> client;
     /* Checked often, so changed settings apply within a moment. */
     while (wanted_port(slot) == port) {
+        if (client) {
+            client->session.poll();
+        }
         fd_set ready;
         FD_ZERO(&ready);
         FD_SET(listener, &ready);
