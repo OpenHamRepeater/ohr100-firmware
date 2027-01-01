@@ -19,7 +19,7 @@ def test_read_config(device):
     one = device.http("GET", "/api/v1/config/wifi?cache=no").json()
     assert everything["format"] == one["format"] and everything["wifi"] == one["wifi"]
     assert "auth" not in one
-    assert one["wifi"]["channel"] == 6
+    assert one["wifi"]["ap_mode"] == 3
 
 
 def test_network_scan(device):
@@ -37,11 +37,11 @@ def test_export_includes_passwords(device):
 
 
 def test_patch_changes_only_what_it_names(device):
-    device.configure("wifi", channel=11)
+    device.configure("wifi", ap_mode=2)
     wifi = device.http("GET", "/api/v1/config/wifi").json()["wifi"]
-    assert (wifi["channel"], wifi["ap_mode"]) == (11, 3)
-    device.configure("wifi", channel=None)     # back to the default
-    assert device.http("GET", "/api/v1/config/wifi").json()["wifi"]["channel"] == 6
+    assert (wifi["ap_mode"], wifi["ap_password"]) == (2, "openhamrepeater")
+    device.configure("wifi", ap_mode=None)     # back to the default
+    assert device.http("GET", "/api/v1/config/wifi").json()["wifi"]["ap_mode"] == 3
 
 
 @pytest.mark.parametrize("body", [
@@ -50,19 +50,19 @@ def test_patch_changes_only_what_it_names(device):
     '{"format":2}',
     '{"format":1,"nope":{}}',
     '{"format":1,"wifi":{"nope":1}}',
-    '{"format":1,"wifi":{"channel":"6"}}',
-    '{"format":1,"wifi":{"channel":2,"ap_mode":9}}',
+    '{"format":1,"wifi":{"ap_mode":"3"}}',
+    '{"format":1,"wifi":{"ssid":"nope","ap_mode":9}}',
     b'{"format":1}\x00',
 ])
 def test_bad_patch_changes_nothing(device, body):
     reply = device.http("PATCH", "/api/v1/config", body,
                         {"Content-Type": "application/json"})
     assert reply.status == 400 and reply.json()["error"]
-    assert device.http("GET", "/api/v1/config/wifi").json()["wifi"]["channel"] == 6
+    assert device.http("GET", "/api/v1/config/wifi").json()["wifi"]["ap_mode"] == 3
 
 
 def test_patch_needs_json_content_type(device):
-    reply = device.http("PATCH", "/api/v1/config", '{"format":1,"wifi":{"channel":2}}',
+    reply = device.http("PATCH", "/api/v1/config", '{"format":1,"wifi":{"ap_mode":2}}',
                         {"Content-Type": "text/plain"})
     assert reply.status == 415
 

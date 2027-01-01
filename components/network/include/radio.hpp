@@ -3,10 +3,12 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include "esp_err.h"
+#include "network.hpp"
 
 namespace net::radio {
 
@@ -26,6 +28,8 @@ std::array<uint8_t, 6> ap_mac();
 
 esp_err_t set_mode(bool ap, bool station);
 esp_err_t configure_ap(const std::string &ssid, const std::string &password, int channel);
+/* How the station gets its address: these, or DHCP if empty. Call before connect(). */
+esp_err_t set_station_ip(const std::optional<IpConfig> &config);
 esp_err_t connect(const std::string &ssid, const std::string &password);
 esp_err_t scan_networks(std::vector<std::string> &networks);
 void disconnect();
@@ -33,6 +37,7 @@ void disconnect();
 bool ap_has_clients();
 uint32_t ap_address();          /* network byte order */
 std::string station_address();  /* empty if none */
+std::string dns_address();      /* the DNS server in use, empty if none */
 Status status();
 
 }  // namespace net::radio

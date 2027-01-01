@@ -45,8 +45,6 @@ constexpr cfg::Item kItems[] = {
      .min = 0, .max = kSsidMaxLength, .check = check_ssid},
     {.key = "password", .type = cfg::Type::Str,
      .min = 0, .max = kHexKeyLength, .check = check_password},
-    {.key = "channel", .type = cfg::Type::Int,
-     .def_int = 6, .min = 1, .max = 11},
     {.key = "ap_password", .type = cfg::Type::Str,
      .def_str = "openhamrepeater", .min = kPasswordMinLength, .max = kPasswordMaxLength,
      .check = check_ap_password},

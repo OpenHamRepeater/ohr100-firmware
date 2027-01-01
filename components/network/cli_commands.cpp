@@ -25,7 +25,6 @@ struct WifiSetting {
 constexpr WifiSetting kWifiSettings[] = {
     {"ssid", kSsid},
     {"password", kPassword},
-    {"channel", kChannel},
     {"ap_password", kApPassword},
     {"ap_mode", kApMode},
 };

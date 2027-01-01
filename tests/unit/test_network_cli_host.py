@@ -16,7 +16,7 @@ def test_wifi_cli_commands(tmp_path):
     build = subprocess.run(
         [compiler, "-std=c++23", "-Wall", "-Wextra", "-Werror", "-g",
          "-fsanitize=address,undefined", "-pthread",
-         "-Ihost_test/stub", "-Iinclude", "-I../command_nexus/include",
+         "-I.", "-Ihost_test/stub", "-Iinclude", "-I../command_nexus/include",
          "host_test/test_cli_commands.cpp", "cli_commands.cpp",
          "../command_nexus/nexus.cpp", "../command_nexus/parser.cpp",
          "../command_nexus/registry.cpp", "-o", str(binary)],

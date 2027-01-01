@@ -31,7 +31,7 @@ saved if any part is invalid. It needs `Content-Type: application/json`.
 ```sh
 curl -u ADMIN:123456 http://<address>/api/v1/config/wifi
 curl -u ADMIN:123456 -X PATCH -H 'Content-Type: application/json' \
-     -d '{"format":1,"wifi":{"channel":11}}' http://<address>/api/v1/config
+     -d '{"format":1,"wifi":{"ap_mode":2}}' http://<address>/api/v1/config
 ```
 
 Errors are `{"error": "<reason>"}` with a 4xx or 5xx status.

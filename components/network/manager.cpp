@@ -27,7 +27,6 @@ enum class Message { SettingsChanged, Connected, Disconnected };
 
 struct Settings {
     std::string ssid, password, ap_password;
-    int32_t channel = 0;
     ApMode mode = ApMode::Fallback;
 };
 
@@ -47,7 +46,6 @@ Settings load()
         .ssid = config.get<std::string>(kSsid).value(),
         .password = config.get<std::string>(kPassword).value(),
         .ap_password = config.get<std::string>(kApPassword).value(),
-        .channel = config.get<int32_t>(kChannel).value(),
         .mode = static_cast<ApMode>(config.get<int32_t>(kApMode).value()),
     };
 }
@@ -92,8 +90,7 @@ void network_task(void *)
                 const Settings next = load();
                 const bool network_changed =
                     next.ssid != settings.ssid || next.password != settings.password;
-                ap_dirty |= next.ap_password != settings.ap_password ||
-                            next.channel != settings.channel;
+                ap_dirty |= next.ap_password != settings.ap_password;
                 settings = next;
                 if (network_changed) {
                     radio::disconnect();
@@ -118,7 +115,7 @@ void network_task(void *)
         }
         if (ap_on && ap_dirty) {
             const std::string name = status().ap_ssid;
-            report(radio::configure_ap(name, settings.ap_password, settings.channel),
+            report(radio::configure_ap(name, settings.ap_password, kApChannel),
                    "Could not configure the access point");
             ap_dirty = false;
         }

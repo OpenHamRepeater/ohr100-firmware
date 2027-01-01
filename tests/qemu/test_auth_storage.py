@@ -36,10 +36,10 @@ def test_import_replaces_users_and_they_survive_a_restart(device):
 
 def test_redacted_export_is_refused_and_changes_nothing(device):
     document = json.loads(device.command("config export"))
-    document["wifi"]["channel"] = 2
+    document["wifi"]["ap_mode"] = 2
     reply = device.http("PATCH", "/api/v1/config", document)
     assert reply.status == 400 and "redacted" in reply.json()["error"]
-    assert device.command("config get wifi.channel") == "OK 6"
+    assert device.command("config get wifi.ap_mode") == "OK 3"
 
 
 def test_large_user_list_imports_both_ways(device):

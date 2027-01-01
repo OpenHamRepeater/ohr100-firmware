@@ -62,7 +62,7 @@ def test_same_as_the_serial_console(device, clients):
     assert client.type(LOGIN) == "OK Logged in as 01"
     assert client.type("1 0 0") == "OK Controller Active"
     assert client.type("111").startswith("OK CLI mode")
-    assert client.type("config get wifi.channel") == "OK 6"
+    assert client.type("config get wifi.ap_mode") == "OK 3"
     assert client.type("exit") == "OK command mode"
     # Line endings, backspace and the client's option requests.
     for sent in (b"100\r", b"100\n", b"100\r\x00", b"101\x080\r\n",
@@ -104,12 +104,12 @@ def test_interfaces_do_not_affect_each_other(device, clients):
     assert device.type("100").startswith("ERR 3")
 
     assert a.type("111").startswith("OK CLI mode")
-    assert b.type("config get wifi.channel").startswith("ERR 4")   # still command mode
-    assert device.type("config get wifi.channel").startswith("ERR 4")
+    assert b.type("config get wifi.ap_mode").startswith("ERR 4")   # still command mode
+    assert device.type("config get wifi.ap_mode").startswith("ERR 4")
 
     # A half typed line stays with its own interface.
     b.send("10")
-    assert a.type("config get wifi.channel") == "OK 6"
+    assert a.type("config get wifi.ap_mode") == "OK 3"
     b.send("1 01 123456\r\n")
     assert b.line() == "OK Logged in as 01"
 
@@ -220,9 +220,9 @@ def test_cli_commands_wait_for_the_lock_too(device, clients):
     a, b = two_logged_in(device, clients)
     b.type("111")
     busy_wait(device, a, 50)
-    assert b.type("config set wifi.channel 3").startswith("ERR 1")
+    assert b.type("config set wifi.ap_mode 1").startswith("ERR 1")
     assert a.line() == "OK held"
-    assert b.type("config get wifi.channel") == "OK 6"             # the set never ran
+    assert b.type("config get wifi.ap_mode") == "OK 3"             # the set never ran
 
 
 def test_an_unfinished_import_holds_nothing(device, clients):
@@ -231,7 +231,7 @@ def test_an_unfinished_import_holds_nothing(device, clients):
     assert a.type("config import").startswith("Paste")
     a.send('{"format": 1,\r\n')
     assert b.type("100") == "OK Controller Active"
-    a.send(json.dumps({"wifi": {"channel": 3}})[1:] + "\r\n")
+    a.send(json.dumps({"wifi": {"ap_mode": 3}})[1:] + "\r\n")
     assert a.type("END") == "OK imported"
 
 

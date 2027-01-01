@@ -16,7 +16,7 @@ def test_cli_mode_and_back(device):
     assert device.type("111").startswith("ERR 3")
     device.type("101 01 123456")
     assert device.type("111").startswith("OK CLI mode")
-    assert device.type("config get wifi.channel") == "OK 6"
+    assert device.type("config get wifi.ap_mode") == "OK 3"
     assert device.type("exit") == "OK command mode"
     assert device.type("100") == "OK Controller Active"    # still logged in
 
@@ -41,4 +41,4 @@ def test_whoami_and_comments(device):
     assert device.type("101 01 123456 ; log in") == "OK Logged in as 01"
     assert device.type("110 ; who am I") == "OK 01 ADMIN"
     assert device.type("111").startswith("OK CLI mode")
-    assert device.type("config get wifi.channel ; the AP's") == "OK 6"
+    assert device.type("config get wifi.ap_mode ; the AP's") == "OK 3"
