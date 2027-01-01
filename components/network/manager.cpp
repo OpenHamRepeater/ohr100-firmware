@@ -3,6 +3,7 @@
 
 #include <cstdio>
 #include <mutex>
+#include <optional>
 
 #include "captive_dns.hpp"
 #include "config_store.hpp"
@@ -27,6 +28,7 @@ enum class Message { SettingsChanged, Connected, Disconnected };
 
 struct Settings {
     std::string ssid, password, ap_password;
+    IpConfig ip;
     ApMode mode = ApMode::Fallback;
 };
 
@@ -46,6 +48,10 @@ Settings load()
         .ssid = config.get<std::string>(kSsid).value(),
         .password = config.get<std::string>(kPassword).value(),
         .ap_password = config.get<std::string>(kApPassword).value(),
+        .ip = {.ip = config.get<cfg::Ip4>(kIp).value().address,
+               .gateway = config.get<cfg::Ip4>(kGateway).value().address,
+               .dns = config.get<cfg::Ip4>(kDns).value().address,
+               .prefix = static_cast<uint8_t>(config.get<int32_t>(kNetmask).value())},
         .mode = static_cast<ApMode>(config.get<int32_t>(kApMode).value()),
     };
 }
@@ -62,6 +68,15 @@ void report(esp_err_t err, const char *what)
     if (err != ESP_OK) {
         ESP_LOGE(kTag, "%s: %s", what, esp_err_to_name(err));
     }
+}
+
+void apply_ip(const IpConfig &ip)
+{
+    if (ip != IpConfig{} && !ip.complete()) {
+        ESP_LOGW(kTag, "Using DHCP: a static address needs ip, netmask, gateway and dns");
+    }
+    report(radio::set_station_ip(ip.complete() ? std::optional(ip) : std::nullopt),
+           "Could not set the station address");
 }
 
 void network_task(void *)
@@ -88,8 +103,11 @@ void network_task(void *)
                 /* Let the web reply get out before the link drops. */
                 vTaskDelay(pdMS_TO_TICKS(2000));
                 const Settings next = load();
-                const bool network_changed =
-                    next.ssid != settings.ssid || next.password != settings.password;
+                /* A partly filled in static address leaves DHCP in use. */
+                const bool ip_changed = next.ip != settings.ip &&
+                                        (next.ip.complete() || settings.ip.complete());
+                const bool network_changed = next.ssid != settings.ssid ||
+                                             next.password != settings.password || ip_changed;
                 ap_dirty |= next.ap_password != settings.ap_password;
                 settings = next;
                 if (network_changed) {
@@ -119,8 +137,11 @@ void network_task(void *)
                    "Could not configure the access point");
             ap_dirty = false;
         }
-        if (actions.connect && radio::connect(settings.ssid, settings.password) != ESP_OK) {
-            policy.disconnected(now_ms());      /* try again shortly */
+        if (actions.connect) {
+            apply_ip(settings.ip);
+            if (radio::connect(settings.ssid, settings.password) != ESP_OK) {
+                policy.disconnected(now_ms());  /* try again shortly */
+            }
         }
     }
 }

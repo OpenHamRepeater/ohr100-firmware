@@ -11,6 +11,7 @@
  * Lines starting "FAKE_RADIO" report calls so that tests can check them.
  */
 #include "radio.hpp"
+#include "config_store.hpp"
 
 #include <atomic>
 #include <cstdio>
@@ -30,6 +31,7 @@ namespace {
 constexpr int kAssociateMs = 1000;
 constexpr int kDropMs = 4000;
 constexpr const char *kJoinedAddress = "192.168.1.50";
+constexpr const char *kDhcpDns = "192.168.1.1";
 
 enum class Outcome { Fail, Connect, Drop };
 
@@ -38,6 +40,7 @@ esp_netif_t *g_netif;
 TimerHandle_t g_timer;
 std::atomic<Outcome> g_outcome;
 std::atomic<bool> g_connected;
+std::optional<IpConfig> g_static_ip;    /* guarded by g_status_mutex */
 std::string g_dropped;      /* the "test-drop" name already used up */
 std::mutex g_status_mutex;
 bool g_ap_enabled;
@@ -121,6 +124,20 @@ esp_err_t configure_ap(const std::string &ssid, const std::string &password, int
     return ESP_OK;
 }
 
+esp_err_t set_station_ip(const std::optional<IpConfig> &config)
+{
+    if (config) {
+        printf("FAKE_RADIO static ip=%s prefix=%u gateway=%s dns=%s\n",
+               cfg::ip4_text({config->ip}).c_str(), static_cast<unsigned>(config->prefix),
+               cfg::ip4_text({config->gateway}).c_str(), cfg::ip4_text({config->dns}).c_str());
+    } else {
+        printf("FAKE_RADIO dhcp\n");
+    }
+    std::scoped_lock lock(g_status_mutex);
+    g_static_ip = config;
+    return ESP_OK;
+}
+
 esp_err_t connect(const std::string &ssid, const std::string &password)
 {
     printf("FAKE_RADIO connect ssid=\"%s\" password=\"%s\"\n", ssid.c_str(), password.c_str());
@@ -178,7 +195,17 @@ uint32_t ap_address()
 
 std::string station_address()
 {
-    return g_connected ? kJoinedAddress : "";
+    std::scoped_lock lock(g_status_mutex);
+    if (!g_connected) {
+        return "";
+    }
+    return g_static_ip ? cfg::ip4_text({g_static_ip->ip}) : kJoinedAddress;
+}
+
+std::string dns_address()
+{
+    std::scoped_lock lock(g_status_mutex);
+    return g_static_ip ? cfg::ip4_text({g_static_ip->dns}) : kDhcpDns;
 }
 
 }  // namespace net::radio

@@ -12,6 +12,8 @@
 #include <cstdlib>
 
 #include "esp_log.h"
+#include "esp_netif.h"
+#include "ipv4.hpp"
 #include "nvs.h"
 
 namespace cfg {
@@ -74,6 +76,13 @@ const char *check_value(const Item &item, const Value &value)
                bytes->size() <= static_cast<size_t>(item.max)
                    ? nullptr : "has the wrong length";
     }
+    case Type::Ip4: {
+        const Ip4 *ip = std::get_if<Ip4>(&value);
+        if (!ip) {
+            return "must be an IPv4 address";
+        }
+        return ip->address.addr != 0 && item.check ? item.check(ip4_text(*ip)) : nullptr;
+    }
     case Type::Str:
         break;
     }
@@ -95,6 +104,7 @@ Value default_value(const Item &item)
     case Type::Int:  return item.def_int;
     case Type::Str:  return std::string(item.def_str);
     case Type::Blob: return Bytes{};
+    case Type::Ip4:  return Ip4{};
     }
     return {};
 }
@@ -121,6 +131,14 @@ std::optional<Value> read_stored(const char *name_space, const Item &item)
             err = nvs_get_i32(nvs.handle(), key.c_str(), &number);
             if (err == ESP_OK) {
                 value = number;
+            }
+            break;
+        }
+        case Type::Ip4: {
+            Ip4 ip;
+            err = nvs_get_u32(nvs.handle(), key.c_str(), &ip.address.addr);
+            if (err == ESP_OK) {
+                value = ip;
             }
             break;
         }
@@ -178,6 +196,8 @@ esp_err_t write_stored(const char *name_space, const Item &item, const Value &va
             err = nvs_set_str(nvs.handle(), key.c_str(), text->c_str());
         } else if (const Bytes *bytes = std::get_if<Bytes>(&value)) {
             err = nvs_set_blob(nvs.handle(), key.c_str(), bytes->data(), bytes->size());
+        } else if (const Ip4 *ip = std::get_if<Ip4>(&value)) {
+            err = nvs_set_u32(nvs.handle(), key.c_str(), ip->address.addr);
         } else if (const bool *flag = std::get_if<bool>(&value)) {
             err = nvs_set_u8(nvs.handle(), key.c_str(), *flag);
         } else {
@@ -199,6 +219,28 @@ std::unexpected<Error> unknown(std::string_view name)
 }
 
 }  // namespace
+
+std::string ip4_text(Ip4 value)
+{
+    if (value.address.addr == 0) {
+        return {};
+    }
+    char text[16];
+    return esp_ip4addr_ntoa(&value.address, text, sizeof(text));
+}
+
+std::optional<Ip4> parse_ip4(std::string_view text)
+{
+    if (text.empty()) {
+        return Ip4{};
+    }
+    /* Not esp_netif_str_to_ip4(), which reads leading zeros as octal. */
+    const std::optional<uint32_t> address = parse_ipv4(text);
+    if (!address) {
+        return std::nullopt;
+    }
+    return Ip4{.address = {.addr = esp_netif_htonl(*address)}};
+}
 
 Store &store()
 {
@@ -346,6 +388,9 @@ Result<std::string> Store::get_text(std::string_view name) const
     if (const bool *b = std::get_if<bool>(&value)) {
         return std::string(*b ? "1" : "0");
     }
+    if (const Ip4 *ip = std::get_if<Ip4>(&value)) {
+        return ip4_text(*ip);
+    }
     return std::to_string(std::get<int32_t>(value));
 }
 
@@ -362,6 +407,13 @@ Result<> Store::set_text(std::string_view name, std::string_view text)
     const std::string value(text);
     if (item->type == Type::Str) {
         return set(name, value);
+    }
+    if (item->type == Type::Ip4) {
+        const std::optional<Ip4> ip = parse_ip4(text);
+        if (!ip) {
+            return fail(ESP_ERR_INVALID_ARG, std::string(name) + " must be an IPv4 address");
+        }
+        return set(name, *ip);
     }
     char *end;
     errno = 0;
@@ -380,7 +432,7 @@ Result<> Store::set_text(std::string_view name, std::string_view text)
 
 std::vector<std::string> Store::list(std::optional<std::string_view> only) const
 {
-    static constexpr const char *kTypeNames[] = {"bool", "int", "str", "blob"};
+    static constexpr const char *kTypeNames[] = {"bool", "int", "str", "blob", "ip4"};
     std::vector<std::string> lines;
     for (const Module &module : modules_) {
         if (only && *only != module.name) {

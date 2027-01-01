@@ -6,9 +6,12 @@ Typed settings in NVS. Each setting is one NVS entry:
 |---|---|---|
 | namespace | module name, hashed if too long | `auth` |
 | key | item key, hashed if too long | `ssid` |
-| type | item type: `string`, `i32`, `u8` for bool, or `blob` | `string` |
+| type | item type: `string`, `i32`, `u8` for bool, `u32` for `ip4`, or `blob` | `string` |
 
 Code, serial and JSON all use the name.
+
+`Type::Ip4` holds an IPv4 address as an `esp_ip4_addr_t` (`cfg::Ip4`), stored as
+four bytes. It reads and writes as dotted decimal, or empty if not set.
 
 `Type::Blob` holds a component's own binary data. It is never readable as text,
 and is exported and imported only if its item provides a `BlobJson`.

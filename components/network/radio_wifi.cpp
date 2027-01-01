@@ -18,6 +18,7 @@ EventHandler g_handler;
 esp_netif_t *g_ap;
 esp_netif_t *g_station;
 bool g_started;
+bool g_static_ip;
 
 void on_event(void *, esp_event_base_t base, int32_t id, void *)
 {
@@ -94,6 +95,39 @@ esp_err_t configure_ap(const std::string &ssid, const std::string &password, int
     std::memcpy(config.ap.ssid, ssid.data(), ssid.size());
     std::memcpy(config.ap.password, password.data(), password.size());
     return esp_wifi_set_config(WIFI_IF_AP, &config);
+}
+
+esp_err_t set_station_ip(const std::optional<IpConfig> &config)
+{
+    if (!config) {
+        if (!g_static_ip) {
+            return ESP_OK;
+        }
+        /* This also clears the static address and DNS server. */
+        const esp_err_t err = esp_netif_dhcpc_start(g_station);
+        g_static_ip = err != ESP_OK && err != ESP_ERR_ESP_NETIF_DHCP_ALREADY_STARTED;
+        return g_static_ip ? err : ESP_OK;
+    }
+
+    esp_netif_ip_info_t info = {};
+    esp_netif_dns_info_t dns = {};
+    dns.ip.type = ESP_IPADDR_TYPE_V4;
+    info.ip = config->ip;
+    info.netmask.addr = esp_netif_htonl(0xffffffffu << (32 - config->prefix));
+    info.gw = config->gateway;
+    dns.ip.u_addr.ip4 = config->dns;
+    esp_err_t err = esp_netif_dhcpc_stop(g_station);
+    if (err == ESP_ERR_ESP_NETIF_DHCP_ALREADY_STOPPED) {
+        err = ESP_OK;
+    }
+    if (err == ESP_OK) {
+        g_static_ip = true;
+        err = esp_netif_set_ip_info(g_station, &info);
+    }
+    if (err == ESP_OK) {
+        err = esp_netif_set_dns_info(g_station, ESP_NETIF_DNS_MAIN, &dns);
+    }
+    return err;
 }
 
 esp_err_t connect(const std::string &ssid, const std::string &password)
@@ -188,6 +222,17 @@ std::string station_address()
     }
     char text[16];
     return esp_ip4addr_ntoa(&info.ip, text, sizeof(text));
+}
+
+std::string dns_address()
+{
+    esp_netif_dns_info_t dns = {};
+    if (esp_netif_get_dns_info(g_station, ESP_NETIF_DNS_MAIN, &dns) != ESP_OK ||
+        dns.ip.type != ESP_IPADDR_TYPE_V4 || dns.ip.u_addr.ip4.addr == 0) {
+        return {};
+    }
+    char text[16];
+    return esp_ip4addr_ntoa(&dns.ip.u_addr.ip4, text, sizeof(text));
 }
 
 Status status()

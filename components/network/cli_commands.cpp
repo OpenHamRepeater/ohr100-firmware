@@ -10,6 +10,7 @@
 #include "cli_output.hpp"
 #include "config_store.hpp"
 #include "radio.hpp"
+#include "timekeeping.hpp"
 
 namespace net {
 namespace {
@@ -27,6 +28,10 @@ constexpr WifiSetting kWifiSettings[] = {
     {"password", kPassword},
     {"ap_password", kApPassword},
     {"ap_mode", kApMode},
+    {"ip", kIp},
+    {"netmask", kNetmask},
+    {"gateway", kGateway},
+    {"dns", kDns},
 };
 
 const WifiSetting *find_setting(std::string_view name)
@@ -98,6 +103,42 @@ CommandResult status_command(nexus::InterfaceId, std::string_view args)
         (current.station_connected ? std::to_string(current.rssi) + " dBm" : "Not connected") +
         "\nConnected Station SSID: " +
         (current.station_connected ? connected_ssid : "Not connected") + "\n");
+}
+
+/* Empty values are reported as "none", or null in JSON. */
+std::string text_or_none(const std::string &value)
+{
+    return value.empty() ? "none" : value;
+}
+
+std::string json_or_null(const std::string &value)
+{
+    return value.empty() ? "null" : nexus::cli::json_quote(value);
+}
+
+CommandResult network_status_command(nexus::InterfaceId, std::string_view args)
+{
+    const auto json_option = nexus::cli::parse_json_option(args);
+    if (!json_option) {
+        return invalid("Usage: network status [--json]");
+    }
+    const bool json = *json_option;
+
+    const std::string ip = radio::station_address();
+    /* Wi-Fi is the only way to be connected until Ethernet is added. */
+    const std::string mode = ip.empty() ? "" : "wifi";
+    const std::string dns = ip.empty() ? "" : radio::dns_address();
+    const std::string ntp = cfg::store().get_text(timekeeping::kNtpServer).value_or("");
+    const std::string netmask = ip.empty() ? "" : cfg::store().get_text(kNetmask).value_or("");
+    if (json) {
+        return CommandResult::success(
+            "{\"connection_mode\":" + json_or_null(mode) + ",\"ip\":" + json_or_null(ip) +
+            "/" + json_or_null(netmask) + ",\"dns_server\":" + json_or_null(dns) +
+            ",\"ntp_server\":" + json_or_null(ntp) + "}\n");
+    }
+    return CommandResult::success(
+        "Connection mode: " + text_or_none(mode) + "\nIP address: " + text_or_none(ip) +
+        "/" + text_or_none(netmask) + "\nDNS server: " + text_or_none(dns) + "\nNTP server: " + text_or_none(ntp) + "\n");
 }
 
 CommandResult get_setting(nexus::InterfaceId, std::string_view args)
@@ -194,6 +235,7 @@ bool register_cli_commands(nexus::CommandRegistry &registry)
     add("wifi get ", get_setting, {"wifi get <setting|all>"}, kCliRead);
     add("wifi set ", set_setting, {"wifi set <setting> <value>"}, kCliWrite);
     add("wifi reset ", reset_setting, {"wifi reset <setting>"}, kCliWrite);
+    add("network status", network_status_command, {"network status [--json]"}, kCliRead);
     /* The settings get, set and reset accept. */
     std::string settings = "wifi settings:";
     for (const WifiSetting &setting : kWifiSettings) {

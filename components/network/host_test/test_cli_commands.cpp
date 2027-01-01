@@ -7,6 +7,7 @@
 #include "network.hpp"
 #include "nexus.hpp"
 #include "radio.hpp"
+#include "timekeeping.hpp"
 
 namespace cfg {
 namespace {
@@ -25,16 +26,15 @@ Result<std::string> Store::get_text(std::string_view name) const
     if (it != values.end()) {
         return it->second;
     }
-    if (name == "wifi.channel") {
-        return std::string("6");
-    }
     if (name == "wifi.ap_mode") {
         return std::string("3");
     }
     if (name == "wifi.ap_password") {
         return std::string("openhamrepeater");
     }
-    if (name == "wifi.ssid" || name == "wifi.password") {
+    if (name == "wifi.ssid" || name == "wifi.password" || name == "wifi.ip" ||
+        name == "wifi.netmask" || name == "wifi.gateway" || name == "wifi.dns" ||
+        name == "time.ntp_server") {
         return std::string();
     }
     return std::unexpected(Error{1, "Unknown setting"});
@@ -59,6 +59,18 @@ Status test_status;
 Status status()
 {
     return test_status;
+}
+
+std::string test_ip, test_dns;
+
+std::string station_address()
+{
+    return test_ip;
+}
+
+std::string dns_address()
+{
+    return test_dns;
 }
 }  // namespace net::radio
 
@@ -90,18 +102,18 @@ int main()
         return nexus.submit_cli(line);
     };
 
-    auto result = run("wifi set channel 11");
+    auto result = run("wifi set ap_mode 2");
     if (!result.ok() || result.message != "OK\n") return 2;
-    result = run("wifi get channel");
-    if (!result.ok() || result.message != "OK 11\n") return 3;
+    result = run("wifi get ap_mode");
+    if (!result.ok() || result.message != "OK 2\n") return 3;
     result = run("wifi set ssid office repeater");
     if (!result.ok()) return 4;
     result = run("wifi get ssid");
     if (!result.ok() || result.message != "OK office repeater\n") return 5;
-    result = run("wifi reset channel");
+    result = run("wifi reset ap_mode");
     if (!result.ok()) return 6;
-    result = run("wifi get channel");
-    if (!result.ok() || result.message != "OK 6\n") return 7;
+    result = run("wifi get ap_mode");
+    if (!result.ok() || result.message != "OK 3\n") return 7;
     result = run("wifi set missing nope");
     if (result.errorCode != static_cast<uint8_t>(nexus::ErrorCode::InvalidArgument)) return 8;
     result = run("wifi help");
@@ -123,8 +135,23 @@ int main()
     if (result.errorCode != static_cast<uint8_t>(nexus::ErrorCode::InvalidArgument)) return 12;
 
     nexus::Nexus radio(1, registry, lock, authorizer);
-    result = radio.submit_cli("wifi get channel");
+    result = radio.submit_cli("wifi get ap_mode");
     if (result.errorCode != static_cast<uint8_t>(nexus::ErrorCode::InvalidState)) return 13;
+
+    result = run("network status");
+    if (!result.ok() || result.message !=
+        "Connection mode: none\nIP address: none\nDNS server: none\nNTP server: none\n") return 14;
+    net::radio::test_ip = "192.168.1.50";
+    net::radio::test_dns = "192.168.1.1";
+    if (!cfg::store().set_text(timekeeping::kNtpServer, "192.0.2.10")) return 15;
+    result = run("network status");
+    if (!result.ok() || result.message !=
+        "Connection mode: wifi\nIP address: 192.168.1.50\nDNS server: 192.168.1.1\n"
+        "NTP server: 192.0.2.10\n") return 15;
+    result = run("network status --json");
+    if (!result.ok() || result.message !=
+        "{\"connection_mode\":\"wifi\",\"ip\":\"192.168.1.50\","
+        "\"dns_server\":\"192.168.1.1\",\"ntp_server\":\"192.0.2.10\"}\n") return 16;
 
     std::puts("Wi-Fi CLI test passed");
     return 0;

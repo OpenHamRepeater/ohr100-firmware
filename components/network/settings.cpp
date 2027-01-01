@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "config_store.hpp"
+#include "ipv4.hpp"
 #include "network.hpp"
 
 namespace net {
@@ -40,6 +41,11 @@ const char *check_ap_password(std::string_view s)
     return printable_ascii(s) ? nullptr : "must use plain ASCII characters";
 }
 
+const char *check_address(std::string_view s)
+{
+    return cfg::is_host_address(s) ? nullptr : "is not a usable host address";
+}
+
 constexpr cfg::Item kItems[] = {
     {.key = "ssid", .type = cfg::Type::Str,
      .min = 0, .max = kSsidMaxLength, .check = check_ssid},
@@ -50,6 +56,11 @@ constexpr cfg::Item kItems[] = {
      .check = check_ap_password},
     {.key = "ap_mode", .type = cfg::Type::Int,
      .def_int = static_cast<int32_t>(ApMode::Fallback), .min = 0, .max = 3},
+    {.key = "ip", .type = cfg::Type::Ip4, .check = check_address},
+    {.key = "netmask", .type = cfg::Type::Int,      /* prefix length; 0 if not set */
+     .min = 0, .max = 32},
+    {.key = "gateway", .type = cfg::Type::Ip4, .check = check_address},
+    {.key = "dns", .type = cfg::Type::Ip4, .check = check_address},
 };
 
 }  // namespace

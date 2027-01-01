@@ -11,7 +11,20 @@ The access point is `OHR100-` plus the last 3 bytes of its MAC address, at
 | `wifi.password` | its password; empty for an open network | empty |
 | `wifi.ap_password` | access point password | `openhamrepeater` |
 | `wifi.ap_mode` | 0 never, 1 always (never joins), 2 when not connected for 30 min, 3 when not connected | 3 |
-| `wifi.channel` | access point channel (follows the joined network when both are on) | 6 |
+| `wifi.ip` | static address of the station; empty for DHCP | empty |
+| `wifi.netmask` | static netmask as a prefix length, 1 to 32; 0 if not set | 0 |
+| `wifi.gateway` | static gateway | empty |
+| `wifi.dns` | static DNS server | empty |
+
+The station uses the static settings instead of DHCP when all four are set.
+Changing them reconnects. They do not affect the access point, which is on
+channel `kApChannel` (6) and follows the joined network when both are on.
+
+Addresses are IPv4 and stored as `esp_ip4_addr_t`. NTP is set up in
+[timekeeping](../timekeeping/README.md).
+
+`network status` shows the connection mode, address, DNS server and NTP server,
+and takes `--json`.
 
 A connection attempt has 20 s. After a failure the access point comes on and the
 network is retried every 30 s, or every 5 min while someone is using the access

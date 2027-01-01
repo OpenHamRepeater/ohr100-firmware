@@ -25,20 +25,29 @@
 #include <vector>
 
 #include "esp_err.h"
+#include "esp_netif_ip_addr.h"
 
 struct cJSON;
 
 namespace cfg {
 
-/* Stored as NVS u8, i32, string and blob entries.
+/* Stored as NVS u8, i32, string, blob and u32 (Ip4) entries.
  *
  * Blob is for a component's own binary data. It has no text form. It is left
  * out of export and refused by import unless its Item gives it a BlobJson. */
-enum class Type : uint8_t { Bool, Int, Str, Blob };
+enum class Type : uint8_t { Bool, Int, Str, Blob, Ip4 };
+
+/* The value of an Ip4 setting. Address 0.0.0.0 means not set. As text, in the
+ * CLI and JSON, it is dotted decimal, or empty if not set. */
+struct Ip4 {
+    esp_ip4_addr_t address = {};
+
+    bool operator==(const Ip4 &other) const { return address.addr == other.address.addr; }
+};
 
 /* A setting's value. std::monostate in a Change means "back to the default". */
 using Bytes = std::vector<uint8_t>;
-using Value = std::variant<std::monostate, bool, int32_t, std::string, Bytes>;
+using Value = std::variant<std::monostate, bool, int32_t, std::string, Bytes, Ip4>;
 
 inline constexpr size_t kMaxStringLength = 255;
 /* NVS limit for namespaces and keys. Longer names are hashed to fit. */
@@ -59,7 +68,7 @@ struct Item {
     int32_t def_int = 0;        /* Default for Int and Bool */
     const char *def_str = "";   /* Default for Str */
     int32_t min = 0, max = 0;   /* Int: value range. Str, Blob: length in bytes */
-    /* Optional extra string check. Returns nullptr if OK, else what is wrong. */
+    /* Optional extra check of a Str, or of an Ip4 that is set (as dotted text). Returns nullptr if OK, else what is wrong. */
     const char *(*check)(std::string_view value) = nullptr;
     const BlobJson *json = nullptr;     /* Blob only */
 };
@@ -92,7 +101,7 @@ public:
     esp_err_t add_module(Module module);
 
     /* The current value (saved, or else the default).
-     * T is bool, int32_t, std::string, or Bytes. */
+     * T is bool, int32_t, std::string, Bytes, or Ip4. */
     template <typename T>
     std::expected<T, esp_err_t> get(std::string_view name) const;
 
@@ -140,6 +149,11 @@ private:
     std::vector<Module> modules_;
     mutable std::mutex mutex_;      /* keeps readers out of a multi-value write */
 };
+
+/* Dotted decimal, or empty if not set. */
+std::string ip4_text(Ip4 value);
+/* The reverse. "0.0.0.0" and empty both mean not set; nullopt if malformed. */
+std::optional<Ip4> parse_ip4(std::string_view text);
 
 /* The application's one store. */
 Store &store();

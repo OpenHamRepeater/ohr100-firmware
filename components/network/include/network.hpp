@@ -10,6 +10,7 @@
 
 #include "command_registry.hpp"
 #include "esp_err.h"
+#include "esp_netif_ip_addr.h"
 
 namespace net {
 
@@ -23,7 +24,6 @@ inline constexpr const char *kIp = "wifi.ip";
 inline constexpr const char *kNetmask = "wifi.netmask";
 inline constexpr const char *kGateway = "wifi.gateway";
 inline constexpr const char *kDns = "wifi.dns";
-inline constexpr const char *kNtpServer = "time.ntp_server";     /* empty for none */
 
 /* Access point channel. It follows the joined network when both are on. */
 inline constexpr int kApChannel = 6;
@@ -41,15 +41,20 @@ enum class ApMode : int32_t {
     Fallback = 3,       /* on while not connected */
 };
 
-/* The station's static addresses, as dotted decimal. */
+/* The station's static addressing. Zero means not set. */
 struct IpConfig {
-    std::string ip, netmask, gateway, dns;
+    esp_ip4_addr_t ip = {}, gateway = {}, dns = {};
+    uint8_t prefix = 0;         /* netmask length, 1 to 32 */
 
     bool complete() const
     {
-        return !ip.empty() && !netmask.empty() && !gateway.empty() && !dns.empty();
+        return ip.addr != 0 && prefix != 0 && gateway.addr != 0 && dns.addr != 0;
     }
-    bool operator==(const IpConfig &) const = default;
+    bool operator==(const IpConfig &other) const
+    {
+        return ip.addr == other.ip.addr && prefix == other.prefix &&
+               gateway.addr == other.gateway.addr && dns.addr == other.dns.addr;
+    }
 };
 
 struct Status {
@@ -61,7 +66,7 @@ struct Status {
 /* Add the settings and start networking. Call after nvs_flash_init(). */
 esp_err_t start();
 
-/* Register the Wi-Fi, network and time CLI-mode commands before text interfaces start. */
+/* Register the Wi-Fi and network CLI-mode commands before text interfaces start. */
 bool register_cli_commands(nexus::CommandRegistry &registry);
 Status status();
 

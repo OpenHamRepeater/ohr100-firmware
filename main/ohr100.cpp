@@ -23,6 +23,7 @@
 #include "sdkconfig.h"
 #include "storage.hpp"
 #include "system_cli.hpp"
+#include "timekeeping.hpp"
 #include "web_server.hpp"
 
 static constexpr const char *kTag = "ohr100";
@@ -79,6 +80,7 @@ extern "C" void app_main(void)
     registered &= console::register_cli_commands(registry);
     registered &= net::register_cli_commands(registry);
     registered &= system_cli::register_cli_commands(registry);
+    registered &= timekeeping::register_cli_commands(registry);
     registered &= storage::register_cli_commands(registry);
 
     ESP_ERROR_CHECK(registered ? ESP_OK : ESP_FAIL);
@@ -86,6 +88,7 @@ extern "C" void app_main(void)
 
     ESP_ERROR_CHECK(storage::start());
     ESP_ERROR_CHECK(net::start());
+    ESP_ERROR_CHECK(timekeeping::start());
     ESP_ERROR_CHECK(web::start(users, lock));
     ESP_ERROR_CHECK(console::start_uart(uart));
     ESP_ERROR_CHECK(console::start_telnet(registry, lock, users, [&users](nexus::InterfaceId id) {

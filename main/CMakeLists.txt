@@ -19,6 +19,7 @@ idf_component_register(
         nvs_flash
         spi_flash
         storage
+        timekeeping
         web
     INCLUDE_DIRS
         ""

@@ -31,6 +31,9 @@ bool add_value(cJSON *object, const char *key, const Value &value)
     else if (const int32_t *i = std::get_if<int32_t>(&value)) {
         return cJSON_AddNumberToObject(object, key, *i);
     }
+    else if (const Ip4 *ip = std::get_if<Ip4>(&value)) {
+        return cJSON_AddStringToObject(object, key, ip4_text(*ip).c_str());
+    }
     else {
         ESP_LOGE(kTag, "Setting \"%s\" has no value to export", key);
         return false;    /* no value to add */
@@ -47,6 +50,13 @@ std::optional<Value> to_value(Type type, const cJSON *json)
     case Type::Str:
         if (cJSON_IsString(json)) {
             return Value{std::string(json->valuestring)};
+        }
+        break;
+    case Type::Ip4:
+        if (cJSON_IsString(json)) {
+            if (const std::optional<Ip4> ip = parse_ip4(json->valuestring)) {
+                return Value{*ip};
+            }
         }
         break;
     case Type::Bool:
@@ -160,7 +170,7 @@ Result<> Store::import_json(const std::string &json)
             }
             std::optional<Value> value = to_value(item->type, entry);
             if (!value) {
-                return fail(name + " has the wrong type");
+                return fail(name + " has the wrong type or format");
             }
             changes.push_back({name, std::move(*value)});
         }

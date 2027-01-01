@@ -83,3 +83,45 @@ def test_ap_mode_never(device):
 def test_new_access_point_password_is_applied(device):
     device.configure("wifi", ap_password="another-password")
     device.expect(r'FAKE_RADIO ap ssid="OHR100-\w+" password="another-password"', 10)
+
+
+STATIC = {"ip": "192.168.1.77", "netmask": 24,
+          "gateway": "192.168.1.1", "dns": "192.168.1.2"}
+
+
+def test_static_address_replaces_dhcp(device):
+    device.configure("wifi", ssid="test-ok", **STATIC)
+    device.expect(r"FAKE_RADIO static ip=192.168.1.77 prefix=24 "
+                  r"gateway=192.168.1.1 dns=192.168.1.2", 10)
+    device.expect(r'Connected to "test-ok", address 192.168.1.77', 10)
+    output = device.command("network status")
+    assert "IP address: 192.168.1.77" in output
+    assert "DNS server: 192.168.1.2" in output
+
+    mark = device.mark()
+    device.configure("wifi", ip="")
+    device.expect(r"FAKE_RADIO dhcp", 10, mark)
+    device.expect(r'Connected to "test-ok", address 192.168.1.50', 10, mark)
+
+
+def test_bad_addresses_are_refused(device):
+    for command in ("config set wifi.ip 300.1.1.1", "config set wifi.netmask 33",
+                    "config set wifi.netmask 255.255.255.0", "config set wifi.ip 192.168.1.010",
+                    "wifi set gateway nonsense", "config set time.ntp_server bad_name"):
+        assert device.command(command).startswith("ERR"), command
+
+
+def test_time_status_before_any_sync(device):
+    assert device.command("config set time.ntp_server 192.0.2.10") == "OK"
+    assert "NTP server: 192.0.2.10" in device.command("network status")
+    assert "Last NTP sync: never" in device.command("time status")
+
+
+def test_addresses_survive_export_import_and_restart(device):
+    device.configure("wifi", **STATIC)
+    wifi = device.http("GET", "/api/v1/config/wifi").json()["wifi"]
+    assert {key: wifi[key] for key in STATIC} == STATIC
+    device.restart()
+    assert device.command("config get wifi.gateway") == "OK 192.168.1.1"
+    assert device.command("wifi reset ip") == "OK"
+    assert device.http("GET", "/api/v1/config/wifi").json()["wifi"]["ip"] == ""

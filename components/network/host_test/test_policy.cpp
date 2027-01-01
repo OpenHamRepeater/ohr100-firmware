@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "dns_reply.hpp"
+#include "ipv4.hpp"
 #include "policy.hpp"
 
 using namespace net;
@@ -39,6 +40,13 @@ constexpr int64_t kMinute = 60'000;
 
 int main()
 {
+    CHECK(cfg::parse_ipv4("192.168.1.20") == 0xc0a80114u);
+    for (const char *bad : {"", "1.2.3", "1.2.3.4.5", "1.2.3.256", "1.2.3.04", "1..2.3", "a.b.c.d"}) {
+        CHECK(!cfg::parse_ipv4(bad));
+    }
+    CHECK(cfg::is_host_address("10.0.0.1") && !cfg::is_host_address("0.0.0.0") &&
+          !cfg::is_host_address("224.0.0.1") && !cfg::is_host_address("127.0.0.1"));
+
     {   /* factory default: AP stays on, nothing to join */
         Sim s;
         s.configure(ApMode::Fallback, false);
