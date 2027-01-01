@@ -9,7 +9,7 @@ std::vector<UserRecord> Auth::export_users(const std::vector<uint8_t> &saved)
 {
     Data data;
     if (saved.empty() || !decode(saved, data)) {
-        data = factory_data("set");     /* any hash: it is only redacted */
+        data = factory_data_with("ThisGetsRedactedSoIsNeverUsed");
     }
     std::vector<UserRecord> records;
     for (const auto &[id, user] : data.users) {

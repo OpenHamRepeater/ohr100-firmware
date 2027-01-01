@@ -8,8 +8,10 @@
 #include "config_store.hpp"
 #include "console.hpp"
 #include "esp_chip_info.h"
+#include "esp_app_desc.h"
 #include "esp_err.h"
 #include "esp_flash.h"
+#include "esp_log.h"
 #include "esp_psram.h"
 #include "esp_system.h"
 #include "freertos_lock.hpp"
@@ -22,6 +24,8 @@
 #include "storage.hpp"
 #include "system_cli.hpp"
 #include "web_server.hpp"
+
+static constexpr const char *kTag = "ohr100";
 
 #if CONFIG_OHR_TEST_COMMANDS
 /* "999 NNN" keeps the execution lock for NNN tenths of a second. */
@@ -43,9 +47,7 @@ static bool register_test_commands(nexus::CommandRegistry &registry)
 
 extern "C" void app_main(void)
 {
-    // TODO get the build to inject the version into this string
-    // TODO use ESP_LOGI()
-    printf("Starting OpenHamRouter Firmware vFIRMWARE_VERSION_STR\n");
+    ESP_LOGI(kTag, "Starting OpenHamRouter Firmware v%s", esp_app_get_description()->version);
 
     /* NVS holds the configuration. Wi-Fi calibration data uses the phy_init
      * partition (CONFIG_ESP_PHY_CALIBRATION_MODE). */
@@ -76,7 +78,7 @@ extern "C" void app_main(void)
     /* CLI MODE */
     registered &= console::register_cli_commands(registry);
     registered &= net::register_cli_commands(registry);
-    registered &= system_cli::register_commands(registry); // TODO rename to register_cli_commands
+    registered &= system_cli::register_cli_commands(registry);
     registered &= storage::register_cli_commands(registry);
 
     ESP_ERROR_CHECK(registered ? ESP_OK : ESP_FAIL);
@@ -90,6 +92,5 @@ extern "C" void app_main(void)
         users.end_session(id);
     }));
 
-    // TODO use ESP_LOGI()
-    printf("All tasks started\n");
+    ESP_LOGI(kTag, "All tasks started");
 }

@@ -47,8 +47,9 @@ CommandResult umount_command(nexus::InterfaceId, std::string_view args)
 
 CommandResult lsblk_command(nexus::InterfaceId, std::string_view args)
 {
-    bool json = false;
-    if (!nexus::cli::parse_json_option(args, json)) return invalid("Usage: lsblk [--json]");
+    const auto json_option = nexus::cli::parse_json_option(args);
+    if (!json_option) return invalid("Usage: lsblk [--json]");
+    const bool json = *json_option;
 
     const Space sd = sd_space();
     nvs_stats_t nvs{};

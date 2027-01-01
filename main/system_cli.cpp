@@ -72,10 +72,11 @@ std::string memory_json(const HeapUse &memory)
 
 CommandResult ps_command(nexus::InterfaceId, std::string_view args)
 {
-    bool json = false;
-    if (!nexus::cli::parse_json_option(args, json)) {
+    const auto json_option = nexus::cli::parse_json_option(args);
+    if (!json_option) {
         return invalid("Usage: ps [--json]");
     }
+    const bool json = *json_option;
 
     const HeapUse internal = heap_use(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
     const HeapUse psram = heap_use(MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
@@ -157,10 +158,11 @@ std::optional<AppInfo> partition_info(const esp_partition_t *partition)
 
 CommandResult ota_status_command(nexus::InterfaceId, std::string_view args)
 {
-    bool json = false;
-    if (!nexus::cli::parse_json_option(args, json)) {
+    const auto json_option = nexus::cli::parse_json_option(args);
+    if (!json_option) {
         return invalid("Usage: ota status [--json]");
     }
+    const bool json = *json_option;
 
     const esp_partition_t *ota0 = ota_slot(ESP_PARTITION_SUBTYPE_APP_OTA_0);
     const esp_partition_t *ota1 = ota_slot(ESP_PARTITION_SUBTYPE_APP_OTA_1);
@@ -212,7 +214,7 @@ CommandResult ota_status_command(nexus::InterfaceId, std::string_view args)
 
 }  // namespace
 
-bool register_commands(nexus::CommandRegistry &registry)
+bool register_cli_commands(nexus::CommandRegistry &registry)
 {
     bool ok = true;
     ok &= registry.add_cli("ps", ps_command, {"ps [--json]"},

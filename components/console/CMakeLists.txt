@@ -9,6 +9,7 @@ idf_component_register(
     REQUIRES command_nexus
     PRIV_REQUIRES
         config_store
+        esp_app_format
         esp_driver_uart
         storage
         lwip

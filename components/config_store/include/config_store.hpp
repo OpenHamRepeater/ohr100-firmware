@@ -110,10 +110,13 @@ public:
     }
     Result<> reset(std::string_view name) { return set(name, {}); }
 
-    // TODO are these actually needed?
     /* Text access, for text based interactions. Booleans are "0" or "1". */
     Result<std::string> get_text(std::string_view name) const;
     Result<> set_text(std::string_view name, std::string_view value);
+
+    /* The names of all settings ("<module>.<key>"), or one module's, with
+     * their types. Blobs are listed too. */
+    std::vector<std::string> list(std::optional<std::string_view> module) const;
 
     /* Export one module, or all of them. */
     Result<std::string> export_json(std::optional<std::string_view> module) const;

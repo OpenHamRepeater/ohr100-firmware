@@ -311,8 +311,7 @@ esp_err_t close_file(FILE *file)
     return err == 0 ? ESP_OK : ESP_FAIL;
 }
 
-// TODO allow passing in a max size. Will throw an error if file is larger than the max; 0 is unlimited
-esp_err_t read_file(std::string_view path, std::vector<uint8_t> &data)
+esp_err_t read_file(std::string_view path, std::vector<uint8_t> &data, size_t max_size)
 {
     FILE *file = open_file(path, "rb");
     if (!file) return errno == ENOENT ? ESP_ERR_NOT_FOUND : ESP_FAIL;
@@ -320,6 +319,13 @@ esp_err_t read_file(std::string_view path, std::vector<uint8_t> &data)
     uint8_t buffer[4096];
     while (true) {
         const size_t count = std::fread(buffer, 1, sizeof(buffer), file);
+        // data would overrun max_size, take only portion that fits and return
+        if (max_size != 0 && data.size() + count > max_size) {
+            close_file(file);
+            // copy remaining `max_size`-current_size bytes into `data`
+            data.insert(data.end(), buffer, buffer + (max_size - data.size()));
+            return ESP_ERR_INVALID_SIZE;
+        }
         data.insert(data.end(), buffer, buffer + count);
         if (count < sizeof(buffer)) {
             const bool failed = std::ferror(file);

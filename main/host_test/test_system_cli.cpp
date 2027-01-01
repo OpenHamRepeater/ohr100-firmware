@@ -114,7 +114,7 @@ struct ReadOnly final : nexus::Authorizer {
 int main()
 {
     nexus::CommandRegistry registry;
-    if (!system_cli::register_commands(registry)) {
+    if (!system_cli::register_cli_commands(registry)) {
         return 1;
     }
 

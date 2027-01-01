@@ -58,6 +58,8 @@ def connect(device, guest_port, timeout: float = 10) -> Telnet:
     while True:
         client = Telnet(device, guest_port)
         try:
+            if not client.line(3).startswith("OpenHamRouter v"):    # greeting
+                raise Closed
             # An empty line says nothing; "0" gets an error back.
             if client.type("0", 3).startswith("ERR 4"):
                 return client

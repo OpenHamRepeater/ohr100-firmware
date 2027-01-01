@@ -52,7 +52,8 @@ esp_err_t list(std::string_view path, std::vector<Entry> &entries,
  * reliably detect outstanding users of the filesystem. */
 FILE *open_file(std::string_view path, const char *mode);
 esp_err_t close_file(FILE *file);
-esp_err_t read_file(std::string_view path, std::vector<uint8_t> &data);
+/* Fails with ESP_ERR_INVALID_SIZE if the file is larger than max_size; 0 is unlimited. */
+esp_err_t read_file(std::string_view path, std::vector<uint8_t> &data, size_t max_size = 0);
 esp_err_t write_file(std::string_view path, const void *data, size_t size);
 esp_err_t append_file(std::string_view path, const void *data, size_t size);
 

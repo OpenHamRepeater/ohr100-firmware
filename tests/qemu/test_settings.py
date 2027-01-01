@@ -1,7 +1,6 @@
 """Settings, driven over the serial console."""
 import json
 
-# TODO this whole file will need to change once all interfaces start in command mode
 
 def test_defaults(device):
     assert device.command("config get wifi.channel") == "OK 6"

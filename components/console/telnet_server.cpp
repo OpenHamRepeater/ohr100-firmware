@@ -10,6 +10,7 @@
 #include "config_store.hpp"
 #include "console.hpp"
 #include "console_modes.hpp"
+#include "esp_app_desc.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -144,7 +145,7 @@ void accept_client(int listener, std::optional<Connection> &client, nexus::Nexus
     }
     if (client) {
         send_all(fd, "ERR port in use\r\n");
-        // TODO this doesn't close the connection. fix it so it sends a FIN I guess or whatever is needed to close telnet/netcat after sending the above error
+        shutdown(fd, SHUT_RDWR);    /* send the FIN so the client sees the close */
         close(fd);
         return;
     }
@@ -154,7 +155,7 @@ void accept_client(int listener, std::optional<Connection> &client, nexus::Nexus
     setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, &yes, sizeof(yes));
     forget(nexus);
     client.emplace(fd, nexus, backend);
-    // TODO send a message to indicate the connection worked. Maybe an ID line like "OpenHamRepeater vFIRMWARE_VERSION_NUMBER"
+    client->write(std::string("OpenHamRouter v") + esp_app_get_description()->version + "\n");
 }
 
 void serve(int slot, int port)

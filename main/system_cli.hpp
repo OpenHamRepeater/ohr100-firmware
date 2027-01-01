@@ -4,6 +4,6 @@
 
 namespace system_cli {
 
-bool register_commands(nexus::CommandRegistry &registry);
+bool register_cli_commands(nexus::CommandRegistry &registry);
 
 }  // namespace system_cli

@@ -70,10 +70,11 @@ CommandResult show_all_settings()
 
 CommandResult status_command(nexus::InterfaceId, std::string_view args)
 {
-    bool json = false;
-    if (!nexus::cli::parse_json_option(args, json)) {
+    const auto json_option = nexus::cli::parse_json_option(args);
+    if (!json_option) {
         return invalid("Usage: wifi status [--json]");
     }
+    const bool json = *json_option;
 
     const radio::Status current = radio::status();
     const auto configured_ssid = cfg::store().get_text(kSsid);

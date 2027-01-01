@@ -10,6 +10,7 @@ import subprocess
 import sys
 import threading
 import time
+import warnings
 from pathlib import Path
 
 PROJECT = Path(__file__).parents[2]
@@ -133,7 +134,8 @@ class Device:
             self._process.wait()
             self._reader.join(timeout=5)
             self._process = None
-        # TODO add else which warns that test is stopping an already stopped device
+        else:
+            warnings.warn("stop() called on a device that is already stopped")
 
     def restart(self):
         """Like a power cycle."""

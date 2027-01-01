@@ -154,7 +154,9 @@ private:
         std::map<UserId, User> users;
     };
 
-    static Data factory_data(std::string admin_hash);
+    /* The factory users, with the admin password hashed by hasher_. */
+    Data factory_data();
+    static Data factory_data_with(std::string admin_hash);
     /* Names that are not empty must be unique, as people log in with them. */
     static bool name_taken(const Data &data, std::string_view name);
     /* Pick up saved data that something else changed, such as an import. All

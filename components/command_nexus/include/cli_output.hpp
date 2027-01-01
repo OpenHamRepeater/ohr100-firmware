@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -17,19 +18,17 @@ inline std::string_view trim(std::string_view text)
 }
 
 /* Informational commands accept no option or a single trailing --json. */
-// TODO this really doesn't need to both return a bool and set the `json` bool ref. Just return a bool and the caller can store in a variable
-inline bool parse_json_option(std::string_view arguments, bool &json)
+/* Returns whether JSON output was requested, or nullopt if the arguments are invalid. */
+inline std::optional<bool> parse_json_option(std::string_view arguments)
 {
     arguments = trim(arguments);
     if (arguments.empty()) {
-        json = false;
-        return true;
+        return false;
     }
     if (arguments == "--json") {
-        json = true;
         return true;
     }
-    return false;
+    return std::nullopt;
 }
 
 /* Returns a properly JSON quoted */

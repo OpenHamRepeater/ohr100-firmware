@@ -37,6 +37,10 @@ struct Command {
 using CliCommandHandler =
     std::function<CommandResult(InterfaceId interface_id, std::string_view args)>;
 
+/* CliCommand::permission value meaning anyone may run the command. */
+// TODO do we want to make this be a specific permission auto-assigned to nobody? granting access via null seems wrong
+inline constexpr std::nullopt_t kAllAllowed = std::nullopt;
+
 struct CliCommand {
     CliCommandHandler handler;
     std::vector<std::string> usage;  /* one line per form, starting with the command */

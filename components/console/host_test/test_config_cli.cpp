@@ -47,6 +47,14 @@ Result<std::string> Store::export_json(std::optional<std::string_view> module) c
     return "{" + std::string(module.value_or("all")) + "}";
 }
 
+std::vector<std::string> Store::list(std::optional<std::string_view> module) const
+{
+    if (module && *module != "wifi") {
+        return {};
+    }
+    return {"wifi.channel int"};
+}
+
 Result<> Store::import_json(const std::string &)
 {
     return {};
@@ -62,7 +70,7 @@ esp_err_t write_file(std::string_view path, const void *data, size_t size)
     files[std::string(path)] = std::string(static_cast<const char *>(data), size);
     return ESP_OK;
 }
-esp_err_t read_file(std::string_view path, std::vector<uint8_t> &out)
+esp_err_t read_file(std::string_view path, std::vector<uint8_t> &out, size_t)
 {
     const auto it = files.find(path);
     if (it == files.end()) {
@@ -110,6 +118,8 @@ int main()
     CHECK(!run("config get wifi.ssid").ok());
     CHECK(run("config export").message == "{all}\n");
     CHECK(run("config export wifi").message == "{wifi}\n");
+    CHECK(run("config list").message == "wifi.channel int\n");
+    CHECK(run("config list wifi").ok() && !run("config list nope").ok());
     for (const char *bad : {"config get", "config get a b", "config set", "config set name",
                             "config reset", "config getx", "config bogus", "configx",
                             "get wifi.channel", "set wifi.channel 1", "export"}) {

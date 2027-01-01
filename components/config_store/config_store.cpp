@@ -125,12 +125,16 @@ std::optional<Value> read_stored(const char *name_space, const Item &item)
             break;
         }
         case Type::Str: {
-            // TODO call nvs_get_str() to get the string's length instead of allocating the max size
-            char text[kMaxStringLength + 1];
-            size_t size = sizeof(text);
-            err = nvs_get_str(nvs.handle(), key.c_str(), text, &size);
+            size_t size = 0;
+            err = nvs_get_str(nvs.handle(), key.c_str(), nullptr, &size);
             if (err == ESP_OK) {
-                value = std::string(text);
+                // pre-fill string of size `size` with null byte
+                std::string text(size, '\0');
+                err = nvs_get_str(nvs.handle(), key.c_str(), text.data(), &size);
+                if (err == ESP_OK) {
+                    text.resize(size > 0 ? size - 1 : 0);   /* drop the terminator */
+                    value = std::move(text);
+                }
             }
             break;
         }
@@ -372,6 +376,22 @@ Result<> Store::set_text(std::string_view name, std::string_view text)
         return fail(ESP_ERR_INVALID_ARG, std::string(name) + " must be true or false");
     }
     return set(name, number == 1);
+}
+
+std::vector<std::string> Store::list(std::optional<std::string_view> only) const
+{
+    static constexpr const char *kTypeNames[] = {"bool", "int", "str", "blob"};
+    std::vector<std::string> lines;
+    for (const Module &module : modules_) {
+        if (only && *only != module.name) {
+            continue;
+        }
+        for (const Item &item : module.items) {
+            lines.push_back(std::string(module.name) + "." + item.key + " " +
+                            kTypeNames[static_cast<size_t>(item.type)]);
+        }
+    }
+    return lines;
 }
 
 }  // namespace cfg

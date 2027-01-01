@@ -41,7 +41,7 @@ Auth::Auth(PasswordHasher &hasher, Clock clock, AuthStorage &storage)
 {
     saved_ = storage_.load();
     if (saved_.empty() || !decode(saved_, data_)) {
-        data_ = factory_data(hasher_.hash(kFactoryAdminPassword));
+        data_ = factory_data();
     }
 }
 
@@ -53,14 +53,18 @@ void Auth::refresh()
         return;
     }
     if (saved.empty() || !decode(saved, data_)) {
-        data_ = factory_data(hasher_.hash(kFactoryAdminPassword));
+        data_ = factory_data();
     }
     saved_ = std::move(saved);
     sessions_.clear();
 }
 
-// TODO why does this need to take an already hashed password (and thus duplicate the hashing all over the place) instead of hashing it in this function?
-Auth::Data Auth::factory_data(std::string admin_hash)
+Auth::Data Auth::factory_data()
+{
+    return factory_data_with(hasher_.hash(kFactoryAdminPassword));
+}
+
+Auth::Data Auth::factory_data_with(std::string admin_hash)
 {
     Data data;
     data.users[kNobody] = {.name = "NOBODY"};
@@ -84,7 +88,7 @@ bool Auth::commit(Data next)
 bool Auth::factory_reset()
 {
     refresh();
-    if (!commit(factory_data(hasher_.hash(kFactoryAdminPassword)))) {
+    if (!commit(factory_data())) {
         return false;
     }
     sessions_.clear();
@@ -117,11 +121,13 @@ std::optional<UserId> Auth::verify(std::string_view name, std::string_view passw
     if (!standard || standard->empty()) {
         return std::nullopt;
     }
-    // TODO move hash outside of loop so we are not hashing for each user
+    /* Names are unique, so at most one user needs the (slow) password check. */
     for (const auto &[id, user] : data_.users) {
-        if (user.name == *standard && !user.password_hash.empty() &&
-            hasher_.matches(password, user.password_hash)) {
-            return id;
+        if (user.name == *standard) {
+            if (!user.password_hash.empty() && hasher_.matches(password, user.password_hash)) {
+                return id;
+            }
+            break;
         }
     }
     return std::nullopt;

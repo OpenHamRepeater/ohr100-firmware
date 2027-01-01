@@ -8,9 +8,12 @@
 #include <memory>
 
 #include "cJSON.h"
+#include "esp_log.h"
 
 namespace cfg {
 namespace {
+
+constexpr const char *kTag = "config_json";
 
 // Increase this format version when the JSON layout changes
 constexpr int JsonFormatVersion = 1;
@@ -29,7 +32,7 @@ bool add_value(cJSON *object, const char *key, const Value &value)
         return cJSON_AddNumberToObject(object, key, *i);
     }
     else {
-        // TODO print error
+        ESP_LOGE(kTag, "Setting \"%s\" has no value to export", key);
         return false;    /* no value to add */
     }
 }
@@ -58,9 +61,9 @@ std::optional<Value> to_value(Type type, const cJSON *json)
             if (number == json->valuedouble) {    /* reject fractions */
                 return Value{number};
             }
-            else {
-                // TODO print warning that this value is invalid and was dropped
-            }
+            ESP_LOGW(kTag, "Integer %f is not a whole number", json->valuedouble);
+        } else if (cJSON_IsNumber(json)) {
+            ESP_LOGW(kTag, "Integer %f is out of range", json->valuedouble);
         }
         break;
     case Type::Blob:
