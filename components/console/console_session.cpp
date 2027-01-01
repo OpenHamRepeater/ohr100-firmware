@@ -13,7 +13,7 @@ void Session::feed(std::string_view bytes)
         const bool second_of_crlf = (c == '\n' && previous_ == '\r');
         previous_ = c;
         /* NUL follows a bare CR on Telnet. */
-        if (second_of_crlf || c == '\0') {
+        if (second_of_crlf || c == '\0' || in_escape(c)) {
             continue;
         }
         if (c == '\r' || c == '\n') {
@@ -48,6 +48,48 @@ void Session::feed(std::string_view bytes)
             line_fits_ = false;
         }
     }
+}
+
+/*
+ * There is no cursor movement, so arrow and other special keys are ignored.
+ * Terminals send them as ESC [ parameters final (arrows, Delete, F5 and up) or
+ * ESC O final (arrows in application mode, F1 to F4). State is kept between
+ * calls, as a sequence may arrive in pieces. Anything that does not fit, such
+ * as Enter, ends the sequence and is treated as typed.
+ */
+bool Session::in_escape(char c)
+{
+    if (c == 0x1b) {
+        escape_ = Escape::Started;
+        return true;
+    }
+    switch (escape_) {
+        case Escape::None:
+            return false;
+        case Escape::Started:
+            if (c == '[') {
+                escape_ = Escape::Csi;
+                return true;
+            }
+            if (c == 'O') {
+                escape_ = Escape::Ss3;
+                return true;
+            }
+            break;          /* only the Escape key */
+        case Escape::Csi:
+            if (c >= 0x20 && c <= 0x3f) {
+                return true;
+            }
+            [[fallthrough]];
+        case Escape::Ss3:
+            if (c >= 0x40 && c <= 0x7e) {
+                escape_ = Escape::None;
+                return true;
+            }
+            break;
+    }
+    escape_ = Escape::None;
+    return false;
 }
 
 /* The line without its comment: ';' and everything after it, also trims trailing whitespace */

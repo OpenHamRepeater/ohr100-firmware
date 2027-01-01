@@ -37,6 +37,8 @@ public:
     void feed(std::string_view bytes);
 
 private:
+    /* True if c is part of a terminal escape sequence, such as an arrow key. */
+    bool in_escape(char c);
     void line_done();
     void import_line();
     void print(std::string_view text) { write_(text); }
@@ -46,6 +48,8 @@ private:
     ImportBackend &backend_;
     Writer write_;
     const bool echo_;
+    enum class Escape { None, Started, Csi, Ss3 };
+    Escape escape_ = Escape::None;
 
     std::string line_;
     std::string json_;

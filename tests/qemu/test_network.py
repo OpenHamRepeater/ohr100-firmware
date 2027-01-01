@@ -4,6 +4,7 @@ Joining networks and falling back to the access point, with the simulated radio.
 Failed connections take the firmware's real 20 s timeout. The 30 minute limit of
 ap_mode 2 is covered by the unit tests, which have a simulated clock.
 """
+import json
 import time
 
 ON = r"Access point on"
@@ -95,13 +96,16 @@ def test_static_address_replaces_dhcp(device):
                   r"gateway=192.168.1.1 dns=192.168.1.2", 10)
     device.expect(r'Connected to "test-ok", address 192.168.1.77', 10)
     output = device.command("network status")
-    assert "IP address: 192.168.1.77" in output
+    assert "IP address: 192.168.1.77/24" in output
+    status = json.loads(device.command("network status --json"))
+    assert (status["ip"], status["netmask"]) == ("192.168.1.77", 24)
     assert "DNS server: 192.168.1.2" in output
 
     mark = device.mark()
     device.configure("wifi", ip="")
     device.expect(r"FAKE_RADIO dhcp", 10, mark)
     device.expect(r'Connected to "test-ok", address 192.168.1.50', 10, mark)
+    assert "IP address: 192.168.1.50/24" in device.command("network status")   # not /0
 
 
 def test_bad_addresses_are_refused(device):

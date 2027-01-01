@@ -37,6 +37,7 @@ void disconnect();
 bool ap_has_clients();
 uint32_t ap_address();          /* network byte order */
 std::string station_address();  /* empty if none */
+int station_prefix();           /* netmask length in use, 0 if none */
 std::string dns_address();      /* the DNS server in use, empty if none */
 Status status();
 

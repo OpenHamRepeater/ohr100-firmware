@@ -129,16 +129,19 @@ CommandResult network_status_command(nexus::InterfaceId, std::string_view args)
     const std::string mode = ip.empty() ? "" : "wifi";
     const std::string dns = ip.empty() ? "" : radio::dns_address();
     const std::string ntp = cfg::store().get_text(timekeeping::kNtpServer).value_or("");
-    const std::string netmask = ip.empty() ? "" : cfg::store().get_text(kNetmask).value_or("");
+    /* What the interface has, which under DHCP is not the setting. */
+    const int prefix = ip.empty() ? 0 : radio::station_prefix();
     if (json) {
         return CommandResult::success(
             "{\"connection_mode\":" + json_or_null(mode) + ",\"ip\":" + json_or_null(ip) +
-            "/" + json_or_null(netmask) + ",\"dns_server\":" + json_or_null(dns) +
-            ",\"ntp_server\":" + json_or_null(ntp) + "}\n");
+            ",\"netmask\":" + (ip.empty() ? "null" : std::to_string(prefix)) +
+            ",\"dns_server\":" + json_or_null(dns) + ",\"ntp_server\":" + json_or_null(ntp) +
+            "}\n");
     }
+    const std::string address = ip.empty() ? "none" : ip + "/" + std::to_string(prefix);
     return CommandResult::success(
-        "Connection mode: " + text_or_none(mode) + "\nIP address: " + text_or_none(ip) +
-        "/" + text_or_none(netmask) + "\nDNS server: " + text_or_none(dns) + "\nNTP server: " + text_or_none(ntp) + "\n");
+        "Connection mode: " + text_or_none(mode) + "\nIP address: " + address +
+        "\nDNS server: " + text_or_none(dns) + "\nNTP server: " + text_or_none(ntp) + "\n");
 }
 
 CommandResult get_setting(nexus::InterfaceId, std::string_view args)

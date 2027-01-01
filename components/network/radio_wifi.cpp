@@ -1,5 +1,6 @@
 #include "radio.hpp"
 
+#include <bit>
 #include <algorithm>
 #include <cstring>
 #include <set>
@@ -222,6 +223,11 @@ std::string station_address()
     }
     char text[16];
     return esp_ip4addr_ntoa(&info.ip, text, sizeof(text));
+}
+
+int station_prefix()
+{
+    return std::popcount(ip_info(g_station).netmask.addr);
 }
 
 std::string dns_address()

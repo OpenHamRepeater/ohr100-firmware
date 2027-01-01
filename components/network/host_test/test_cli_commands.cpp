@@ -62,6 +62,12 @@ Status status()
 }
 
 std::string test_ip, test_dns;
+int test_prefix;
+
+int station_prefix()
+{
+    return test_prefix;
+}
 
 std::string station_address()
 {
@@ -143,15 +149,23 @@ int main()
         "Connection mode: none\nIP address: none\nDNS server: none\nNTP server: none\n") return 14;
     net::radio::test_ip = "192.168.1.50";
     net::radio::test_dns = "192.168.1.1";
+    net::radio::test_prefix = 24;
     if (!cfg::store().set_text(timekeeping::kNtpServer, "192.0.2.10")) return 15;
     result = run("network status");
     if (!result.ok() || result.message !=
-        "Connection mode: wifi\nIP address: 192.168.1.50\nDNS server: 192.168.1.1\n"
+        "Connection mode: wifi\nIP address: 192.168.1.50/24\nDNS server: 192.168.1.1\n"
         "NTP server: 192.0.2.10\n") return 15;
     result = run("network status --json");
     if (!result.ok() || result.message !=
-        "{\"connection_mode\":\"wifi\",\"ip\":\"192.168.1.50\","
+        "{\"connection_mode\":\"wifi\",\"ip\":\"192.168.1.50\",\"netmask\":24,"
         "\"dns_server\":\"192.168.1.1\",\"ntp_server\":\"192.0.2.10\"}\n") return 16;
+
+    /* Not connected: no stray "/", and still valid JSON. */
+    net::radio::test_ip = "";
+    result = run("network status --json");
+    if (!result.ok() || result.message !=
+        "{\"connection_mode\":null,\"ip\":null,\"netmask\":null,"
+        "\"dns_server\":null,\"ntp_server\":\"192.0.2.10\"}\n") return 17;
 
     std::puts("Wi-Fi CLI test passed");
     return 0;

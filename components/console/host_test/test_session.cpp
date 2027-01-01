@@ -175,6 +175,28 @@ static void test_cli_lines_keep_the_login()
     CHECK(auth.kept == 6);
 }
 
+static void test_arrow_keys_are_ignored()
+{
+    AllowAll auth;
+    CommandRegistry registry;
+    CHECK(registry.add_cli("show", [](InterfaceId, std::string_view args) {
+        return CommandResult::success("[" + std::string(args) + "]\n");
+    }) == CliRegisterError::None);
+    Terminal terminal(registry, auth, true);
+    terminal.cli = true;
+    /* Arrows, application mode arrows, Delete, Ctrl+Right, F1: no echo either. */
+    CHECK(terminal.type("\x1b[A\x1b[Bsh\x1b[D\x1b[Cow\x1bOA\x1b[3~ a\x1b[1;5C\x1bOPb\n") ==
+          "show ab\n[ ab]\n");
+    /* Split across reads. */
+    CHECK(terminal.type("show\x1b") == "show");
+    CHECK(terminal.type("[") == "" && terminal.type("A") == "");
+    CHECK(terminal.type("\n") == "\n[]\n");
+    /* The Escape key alone, or a cut off sequence, does not eat what follows. */
+    CHECK(terminal.type("\x1bshow 1\n") == "show 1\n[ 1]\n");
+    CHECK(terminal.type("show\x1b[\r\n") == "show\n[]\n");
+    CHECK(terminal.type("show [A]\n") == "show [A]\n[ [A]]\n");
+}
+
 static void test_telnet_filter()
 {
     TelnetFilter filter;
@@ -194,6 +216,7 @@ int main()
 {
     test_session();
     test_cli_lines_keep_the_login();
+    test_arrow_keys_are_ignored();
     test_telnet_filter();
     std::printf("%d failures\n", failures);
     return failures != 0;

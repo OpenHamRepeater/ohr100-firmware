@@ -24,7 +24,8 @@ Addresses are IPv4 and stored as `esp_ip4_addr_t`. NTP is set up in
 [timekeeping](../timekeeping/README.md).
 
 `network status` shows the connection mode, address, DNS server and NTP server,
-and takes `--json`.
+and takes `--json`. The address is shown with the netmask length in use, as
+`192.168.1.50/24`; JSON has it separately as `netmask`.
 
 A connection attempt has 20 s. After a failure the access point comes on and the
 network is retried every 30 s, or every 5 min while someone is using the access

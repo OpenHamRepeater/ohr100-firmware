@@ -59,3 +59,7 @@ def test_active_cli_user_stays_logged_in(device):
 
     time.sleep(11)                                          # really idle
     assert device.type("config get wifi.ap_mode").startswith("ERR 3")
+
+
+def test_arrow_keys_are_ignored(device):
+    assert device.type("\x1b[A101 01 \x1b[D123456\x1bOB") == "OK Logged in as 01"

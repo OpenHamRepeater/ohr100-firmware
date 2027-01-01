@@ -32,6 +32,7 @@ constexpr int kAssociateMs = 1000;
 constexpr int kDropMs = 4000;
 constexpr const char *kJoinedAddress = "192.168.1.50";
 constexpr const char *kDhcpDns = "192.168.1.1";
+constexpr int kDhcpPrefix = 24;
 
 enum class Outcome { Fail, Connect, Drop };
 
@@ -200,6 +201,15 @@ std::string station_address()
         return "";
     }
     return g_static_ip ? cfg::ip4_text({g_static_ip->ip}) : kJoinedAddress;
+}
+
+int station_prefix()
+{
+    std::scoped_lock lock(g_status_mutex);
+    if (!g_connected) {
+        return 0;
+    }
+    return g_static_ip ? g_static_ip->prefix : kDhcpPrefix;
 }
 
 std::string dns_address()
