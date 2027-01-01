@@ -20,6 +20,11 @@ void Session::feed(std::string_view bytes)
             if (echo_) {
                 print("\n");
             }
+            /* In CLI mode most of what is typed (help, exit, mistakes,
+             * pasted JSON) needs no permission, but the user is not idle. */
+            if (cli_) {
+                nexus_.keep_alive();
+            }
             if (importing_) {
                 import_line();
             } else {

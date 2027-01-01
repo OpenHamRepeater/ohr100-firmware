@@ -63,6 +63,16 @@ CommandResult Nexus::submit_cli(std::string_view input)
     return CommandResult::failure(ErrorCode::UnknownCommand, "Unknown command, type help");
 }
 
+void Nexus::keep_alive()
+{
+    /* Never wait: whatever was typed does its own waiting. */
+    if (!lock_.try_lock_for(std::chrono::milliseconds(0))) {
+        return;
+    }
+    const std::lock_guard guard(lock_, std::adopt_lock);
+    authorizer_.keep_alive(id_);
+}
+
 CommandResult Nexus::run_permitted(CommandId permission,
                                    const std::function<CommandResult()> &work)
 {

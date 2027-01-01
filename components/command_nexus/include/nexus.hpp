@@ -37,6 +37,9 @@ public:
      * Returns BUSY, without running it, on the same timeout. */
     CommandResult run_locked(const std::function<CommandResult()> &work);
 
+    /* Authorizer::keep_alive() for this interface. Skipped, without waiting, if busy. */
+    void keep_alive();
+
     InterfaceId id() const noexcept { return id_; }
 
 private:

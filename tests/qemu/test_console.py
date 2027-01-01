@@ -1,4 +1,5 @@
 """The serial console: command mode first, CLI mode on request."""
+import time
 
 
 def test_starts_in_command_mode(device):
@@ -42,3 +43,19 @@ def test_whoami_and_comments(device):
     assert device.type("110 ; who am I") == "OK 01 ADMIN"
     assert device.type("111").startswith("OK CLI mode")
     assert device.type("config get wifi.ap_mode ; the AP's") == "OK 3"
+
+
+def test_active_cli_user_stays_logged_in(device):
+    assert device.type("101 01 123456").startswith("OK")
+    assert device.type("108 001").startswith("OK")          # 10 s, to be quick
+    assert device.type("111").startswith("OK CLI mode")
+    # Well past the timeout in total, typing only what needs no permission.
+    for line in ("help", "no such command", "help", "help"):
+        time.sleep(4)
+        mark = device.mark()
+        device._send(f"{line}\n")
+        device.expect(r"config export|Unknown command", 5, mark)
+    assert device.type("config get wifi.ap_mode") == "OK 3"
+
+    time.sleep(11)                                          # really idle
+    assert device.type("config get wifi.ap_mode").startswith("ERR 3")

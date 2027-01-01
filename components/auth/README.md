@@ -13,7 +13,8 @@ Sessions are not saved. Saved data is limited to 4000 bytes.
 - `002` and `003` are CLI read and write; `004` and `005` are REST API read and
   write.
 - Names that are not empty are unique. The web UI logs in by name.
-- Sessions end after 30 idle seconds by default.
+- Sessions end after 30 idle seconds by default. Running an allowed command
+  restarts the timer, as does any line entered in CLI mode.
 
 `register_commands()` adds login, logout and user management. Their numbers,
 in `auth_commands.hpp`, are provisional. Setting idle timeout `000` means never. The idle timeout commands

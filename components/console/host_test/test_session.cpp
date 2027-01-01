@@ -151,6 +151,30 @@ static void test_session()
     CHECK(b.type("wifi x\n") == "general:x\n" && a.type("00\n") == "OK hi\n");
 }
 
+/* Every line entered in CLI mode counts as activity, not only those that need
+ * a permission: otherwise a user reading help is logged out. */
+static void test_cli_lines_keep_the_login()
+{
+    struct Counting final : Authorizer {
+        int kept = 0;
+        bool may_run(InterfaceId, CommandId) override { return true; }
+        void keep_alive(InterfaceId) override { kept++; }
+    } auth;
+    CommandRegistry registry;
+    Terminal terminal(registry, auth);
+    terminal.type("998\n");
+    CHECK(auth.kept == 0);              /* command mode is unchanged */
+    terminal.cli = true;
+    terminal.type("no such command\r\n");
+    CHECK(auth.kept == 1);              /* CR LF is one line */
+    terminal.type("\n");
+    terminal.type("config import\n");
+    terminal.type("{\n");
+    terminal.type("CANCEL\n");
+    terminal.type("exit\n");
+    CHECK(auth.kept == 6);
+}
+
 static void test_telnet_filter()
 {
     TelnetFilter filter;
@@ -169,6 +193,7 @@ static void test_telnet_filter()
 int main()
 {
     test_session();
+    test_cli_lines_keep_the_login();
     test_telnet_filter();
     std::printf("%d failures\n", failures);
     return failures != 0;

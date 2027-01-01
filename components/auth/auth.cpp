@@ -260,6 +260,20 @@ bool Auth::allowed(UserId id, nexus::CommandId command)
     return user && (user->commands.contains(kAll) || user->commands.contains(command));
 }
 
+void Auth::keep_alive(nexus::InterfaceId source)
+{
+    /* Called for every line typed, so no refresh(), which reads every user.
+     * The next permission check does that, and ends stale sessions. */
+    const auto it = sessions_.find(source);
+    if (it == sessions_.end()) {
+        return;
+    }
+    const auto timeout = idle_timeout(source);
+    if (timeout.count() == 0 || clock_() - it->second.last_active < timeout) {
+        it->second.last_active = clock_();
+    }
+}
+
 bool Auth::may_run(nexus::InterfaceId source, nexus::CommandId command)
 {
     const UserId user = current_user(source);

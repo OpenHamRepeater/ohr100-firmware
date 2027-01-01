@@ -138,6 +138,8 @@ public:
      * logout are always allowed, whatever the permission lists say. An allowed
      * command also restarts the idle timer. */
     bool may_run(nexus::InterfaceId source, nexus::CommandId command) override;
+    /* Restarts the idle timer of a session that has not timed out. */
+    void keep_alive(nexus::InterfaceId source) override;
 
 private:
     struct User {

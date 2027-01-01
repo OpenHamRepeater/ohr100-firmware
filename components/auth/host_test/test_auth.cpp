@@ -70,6 +70,19 @@ int main()
     now += 1s;
     CHECK(a.current_user(4) == kNobody && !a.may_run(4, 100));
 
+    /* keep_alive() restarts the timer, but never brings a session back. */
+    CHECK(a.login(4, kAdmin, "1234"));
+    for (int i = 0; i < 5; i++) {
+        now += 29s;
+        a.keep_alive(4);
+    }
+    CHECK(a.current_user(4) == kAdmin);
+    now += 30s;
+    a.keep_alive(4);
+    CHECK(a.current_user(4) == kNobody);
+    a.keep_alive(5);                    /* nobody logged in: nothing happens */
+    CHECK(a.current_user(5) == kNobody);
+
     CHECK(a.create_user(7, "op") && !a.create_user(7) && !a.create_user(100));
     CHECK(!a.remove_user(kAdmin) && !a.remove_user(kNobody) && !a.remove_user(8));
     CHECK(a.set_password(7, "7777") && a.grant_command(7, 200));
