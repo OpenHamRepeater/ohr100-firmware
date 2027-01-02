@@ -12,3 +12,9 @@ CONFIG_SPIRAM=n
 
 # Command 999, for the mutex tests
 CONFIG_OHR_TEST_COMMANDS=y
+
+# QEMU has no SD card, and mounting one hangs the boot in the SPI driver
+CONFIG_OHR_SD_PIN_MISO=-1
+CONFIG_OHR_SD_PIN_SCLK=-1
+CONFIG_OHR_SD_PIN_MOSI=-1
+CONFIG_OHR_SD_PIN_CS=-1

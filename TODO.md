@@ -2,10 +2,7 @@
 ## Misc
 
 - add a test which validates that backspace works in command mode and in CLI mode
-- fix auth timeouts not working
-  - I logged in to admin, ran a 100 healthcheck, waited several minutes and then was able to run 100 healthcheck again (only admin has 100 permissions, so if the login timeout worked, the login session would be invalid and it should have used nobody which does not have permission).
 - add serial/uart settings for things like baudrate, flow control, etc.
-- investigate if the refresh() in auth is needed. It seems like an expensive function to need to constantly do. And since we can control all the interacting with the data, we can only reload/refresh when needed instead of in every function
 
 ## CLI commands
 
@@ -18,9 +15,15 @@ The error message for an unknown command should include information pointing the
 - debug save-coredump <filepath>
   - save a copy of the coredump partition to storage (SD card) as a binary blob at the provided file path
 - debug log-to-disk [filepath]
-  - begin appending logs to the filepath. Does not survive a reboot. An empty file path turns of logging to disk
+  - begin appending logs to the filepath. Does not survive a reboot. An empty file path turns off logging to disk
 - debug log-to-udp [ip_or_hostname] [port]
   - begin sending log lines as UDP packets to the specified IP/hostname and port. Omitting the IP and/or port disables logging to UDP
+
+### OTA Updates
+
+- OTA upload option in webUI
+- setup OTA rollback triggers
+  - https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/system/ota.html#app-rollback
 
 ### Network related
 
@@ -56,7 +59,6 @@ The error message for an unknown command should include information pointing the
 
 ## Networking
 
-- remove wifi.channel config setting and just make it a compile time constant
 - add settings for static IP, mask, gateway, and DNS server
 - add setting for NTP server
 - add support for ethernet

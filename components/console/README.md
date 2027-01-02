@@ -26,6 +26,30 @@ In CLI mode:
 
 `help` lists every CLI command. `help config` lists all these config commands
 
+## Serial port
+
+The console UART's line settings apply to command mode, CLI mode and the log
+output alike:
+
+| Setting | Values | Default |
+|---|---|---|
+| `uart.baud` | 1200 to 921600 | 115200 |
+| `uart.data_bits` | 7, 8 | 8 |
+| `uart.parity` | `none`, `even`, `odd` | `none` |
+| `uart.stop_bits` | 1, 2 | 1 |
+| `uart.flow_control` | `none`, `rtscts`, `xonxoff` | `none` |
+
+A change applies at once, after the reply has been sent at the old settings, so
+change your terminal to match. To change several together, use `config import`.
+Telnet and the web API can be used to fix a wrong setting.
+
+The bootloader and the first part of startup always use the build's settings
+(115200 8N1).
+
+`rtscts` is refused unless the build sets both pins (menuconfig, "Console
+UART"). With either kind of flow control, a terminal that stops the flow stalls
+the console, and any task that writes to the log.
+
 ## Telnet
 
 Off by default. `telnet.count` is the number of ports (0 to 5) and `telnet.port`

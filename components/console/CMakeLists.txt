@@ -5,6 +5,7 @@ idf_component_register(
         "console_session.cpp"
         "telnet_server.cpp"
         "uart_console.cpp"
+        "uart_settings.cpp"
     INCLUDE_DIRS "include"
     REQUIRES command_nexus
     PRIV_REQUIRES

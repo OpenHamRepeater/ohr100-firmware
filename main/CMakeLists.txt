@@ -8,6 +8,7 @@ idf_component_register(
         command_nexus
         config_store
         console
+        diagnostics
         esp_app_format
         esp_driver_gpio
         esp_driver_uart

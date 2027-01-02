@@ -7,6 +7,7 @@
 #include "config_cli.hpp"
 #include "config_store.hpp"
 #include "console.hpp"
+#include "diagnostics.hpp"
 #include "esp_chip_info.h"
 #include "esp_app_desc.h"
 #include "esp_err.h"
@@ -63,6 +64,7 @@ extern "C" void app_main(void)
     auth::Auth &users = auth::start();  /* first: it adds settings before other tasks start */
 
     console::add_telnet_settings();
+    console::add_uart_settings();
 
     /* All commands are registered before any interface takes them. */
     static nexus::CommandRegistry registry;
@@ -82,11 +84,13 @@ extern "C" void app_main(void)
     registered &= system_cli::register_cli_commands(registry);
     registered &= timekeeping::register_cli_commands(registry);
     registered &= storage::register_cli_commands(registry);
+    registered &= diagnostics::register_cli_commands(registry);
 
     ESP_ERROR_CHECK(registered ? ESP_OK : ESP_FAIL);
     static nexus::Nexus uart(nexus::kUartInterface, registry, lock, users);
 
     ESP_ERROR_CHECK(storage::start());
+    ESP_ERROR_CHECK(diagnostics::start());
     ESP_ERROR_CHECK(net::start());
     ESP_ERROR_CHECK(timekeeping::start());
     ESP_ERROR_CHECK(web::start(users, lock));

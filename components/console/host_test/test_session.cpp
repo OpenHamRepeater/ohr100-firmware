@@ -209,6 +209,40 @@ static void test_arrow_keys_are_ignored()
     CHECK(terminal.type("show [A]\n") == "show [A]\n[ [A]]\n");
 }
 
+/* Terminals send BS (0x08) or DEL (0x7f). Both must work in both modes. */
+static void test_backspace()
+{
+    AllowAll auth;
+    CommandRegistry registry;
+    registry.add({100, "hello", [](InterfaceId, std::string_view args) {
+                      return CommandResult::success("hi" + std::string(args));
+                  }});
+    CHECK(registry.add_cli("show", [](InterfaceId, std::string_view args) {
+        return CommandResult::success("[" + std::string(args) + "]\n");
+    }) == CliRegisterError::None);
+
+    for (const bool cli : {false, true}) {
+        Terminal t(registry, auth, true);
+        t.cli = cli;
+        const std::string typed = cli ? "show ab" : "100ab";
+        const std::string reply = cli ? "[ ac]\n" : "OK hiac\n";
+        for (const char *key : {"\b", "\x7f"}) {
+            /* One character is removed, and erased from the screen. */
+            CHECK(t.type(typed + key + "c\n") ==
+                  typed + "\b \bc\n" + reply);
+        }
+        /* Several in a row, split across reads, back into the command itself. */
+        CHECK(t.type(cli ? "shxx" : "1xx") == (cli ? "shxx" : "1xx"));
+        CHECK(t.type("\b") == "\b \b" && t.type("\x7f") == "\b \b");
+        CHECK(t.type(cli ? "ow\n" : "00\n") ==
+              (cli ? "ow\n[]\n" : "00\nOK hi\n"));
+        /* On an empty line there is nothing to erase, so not even the prompt. */
+        CHECK(t.type("\b\x7f\b") == "");
+        CHECK(t.type(cli ? "show\n" : "100\n") ==
+              (cli ? "show\n[]\n" : "100\nOK hi\n"));
+    }
+}
+
 static void test_prompts_and_timeout_notice()
 {
     struct Expiring final : Authorizer {
@@ -269,6 +303,7 @@ int main()
     test_session();
     test_cli_lines_keep_the_login();
     test_arrow_keys_are_ignored();
+    test_backspace();
     test_prompts_and_timeout_notice();
     test_telnet_filter();
     std::printf("%d failures\n", failures);

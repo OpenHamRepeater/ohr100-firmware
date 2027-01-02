@@ -1,3 +1,19 @@
+menu "Console UART"
+
+    config UART_CONSOLE_RTS_PIN
+        int "RTS GPIO for hardware flow control"
+        range -1 48
+        default -1
+
+    config UART_CONSOLE_CTS_PIN
+        int "CTS GPIO for hardware flow control"
+        range -1 48
+        default -1
+        help
+            uart.flow_control can only be "rtscts" if both pins are set.
+
+endmenu
+
 menu "Telnet"
 
     config TELNET_MAX_INTERFACES
