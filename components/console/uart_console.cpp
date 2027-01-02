@@ -34,10 +34,8 @@ void apply_settings()
     const int data_bits = store.get<int32_t>("uart.data_bits").value();
     const std::string parity = store.get<std::string>("uart.parity").value();
     const int stop_bits = store.get<int32_t>("uart.stop_bits").value();
-    const std::string flow = store.get<std::string>("uart.flow_control").value();
 
-    /* Let replies already written leave at the old settings. Not for ever, as
-     * flow control may be holding them back. */
+    /* Let replies already written leave at the old settings. */
     uart_wait_tx_done(kUart, pdMS_TO_TICKS(1000));
 
     ESP_ERROR_CHECK_WITHOUT_ABORT(uart_set_baudrate(kUart, baud));
@@ -50,22 +48,12 @@ void apply_settings()
     ESP_ERROR_CHECK_WITHOUT_ABORT(
         uart_set_stop_bits(kUart, stop_bits == 2 ? UART_STOP_BITS_2 : UART_STOP_BITS_1));
 
-    const bool hardware = flow == "rtscts";
-    if (hardware) {
-        ESP_ERROR_CHECK_WITHOUT_ABORT(uart_set_pin(kUart, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE,
-                                                   CONFIG_UART_CONSOLE_RTS_PIN,
-                                                   CONFIG_UART_CONSOLE_CTS_PIN));
-    }
-    ESP_ERROR_CHECK_WITHOUT_ABORT(uart_set_hw_flow_ctrl(
-        kUart, hardware ? UART_HW_FLOWCTRL_CTS_RTS : UART_HW_FLOWCTRL_DISABLE, kRxFifoStop));
-    ESP_ERROR_CHECK_WITHOUT_ABORT(
-        uart_set_sw_flow_ctrl(kUart, flow == "xonxoff", kRxFifoResume, kRxFifoStop));
+    ESP_ERROR_CHECK_WITHOUT_ABORT(uart_set_hw_flow_ctrl(kUart, UART_HW_FLOWCTRL_DISABLE, kRxFifoStop));
 
     uint32_t actual = 0;
     uart_get_baudrate(kUart, &actual);
-    ESP_LOGI("uart", "Console: %u baud, %d%c%d, flow control %s", static_cast<unsigned>(actual),
-             data_bits, parity == "even" ? 'E' : parity == "odd" ? 'O' : 'N', stop_bits,
-             flow.c_str());
+    ESP_LOGI("uart", "Console: %u baud, %d%c%d", static_cast<unsigned>(actual),
+             data_bits, parity == "even" ? 'E' : parity == "odd" ? 'O' : 'N', stop_bits);
 }
 
 void uart_task(void *argument)
